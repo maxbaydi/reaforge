@@ -1,0 +1,11 @@
+{
+  "name": "reaforge-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-timeout=60000"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.57.0"
+  }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "icon"
+description = "Значок ReaForge: из одного рисунка — все размеры и форматы"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["ico", "png"] }
+resvg = { version = "0.51", default-features = false }
+
+[lints]
+workspace = true

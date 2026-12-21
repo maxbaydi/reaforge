@@ -1,0 +1,20 @@
+[package]
+name = "editing"
+description = "Правка панелей темы: перемещение, размер, прилипание, группы, слои"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+catalog = { workspace = true }
+project = { workspace = true }
+walter = { workspace = true }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+preview = { workspace = true }
+serde_json = { workspace = true }

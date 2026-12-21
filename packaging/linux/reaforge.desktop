@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ReaForge
+GenericName=REAPER theme editor
+GenericName[ru]=Редактор тем REAPER
+Comment=Design REAPER themes visually
+Comment[ru]=Визуальный редактор тем REAPER
+Exec=reaforge %f
+Icon=reaforge
+Terminal=false
+Categories=AudioVideo;Audio;

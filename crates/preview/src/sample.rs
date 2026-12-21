@@ -1,0 +1,60 @@
+//! Содержимое элементов для показа: названия, значения и строки списков.
+//!
+//! Надписи такие, какие показывает сам REAPER, поэтому от языка редактора они не
+//! зависят.
+
+use catalog::Panel;
+
+/// Высота строки списка при 100 %, если тема её не задала.
+pub(crate) const ROW_HEIGHT: f32 = 18.0;
+/// Размер букв относительно высоты строки.
+pub(crate) const ROW_TEXT: f32 = 0.6;
+
+/// Строки списка: состояние картинки и надпись.
+pub(crate) fn rows(id: &str) -> &'static [(&'static str, &'static str)] {
+    match id {
+        "fxlist" => &[
+            ("on", "ReaEQ"),
+            ("bypass", "ReaComp"),
+            ("offline", "ReaVerb"),
+        ],
+        "sendlist" => &[("on", "Reverb"), ("mute", "Delay")],
+        "fxparm" => &[("on", "Threshold"), ("bypass", "Frequency")],
+        _ => &[],
+    }
+}
+
+/// Текст, который REAPER показал бы в этом месте.
+pub(crate) fn text(panel: Panel, id: &str) -> &'static str {
+    match id {
+        "label" if panel.is_master() => "MASTER",
+        "label" if panel == Panel::Envelope => "Volume",
+        "label" => "Vocals",
+        "trackidx" => "3",
+        "volume.label" => "-6.2dB",
+        "pan.label" => "12%L",
+        "width.label" => "100%W",
+        "recinput" => "Input 1",
+        "infoblock" => "M S",
+        "value" => "-3.00dB",
+        "status" => "5.1.00 / 0:08.000",
+        "sel" => "5.1.00  9.1.00  4.0.00",
+        "bpm.edit" => "120.00",
+        "bpm.tap" => "TAP",
+        "curtimesig" => "4/4",
+        "rate" => "1.0",
+        _ => "",
+    }
+}
+
+/// Подпись области, которую заполняет сам REAPER.
+pub(crate) fn area(id: &str) -> &'static str {
+    match id {
+        "extmixer.position" => "FX · SENDS",
+        "fxembed" => "FX UI",
+        "fxlist" => "FX",
+        "sendlist" => "SENDS",
+        "fxparm" => "PARAMS",
+        _ => "",
+    }
+}

@@ -8,8 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-const COLOR_EXTENSION: &str = "ReaperTheme";
-const ARCHIVE_EXTENSION: &str = "ReaperThemeZip";
+pub(crate) const COLOR_EXTENSION: &str = "ReaperTheme";
+/// Расширение темы, собранной в один файл.
+pub const ARCHIVE_EXTENSION: &str = "ReaperThemeZip";
 const MANIFEST: &str = ".reaforge";
 
 /// Имена, занятые Windows: файл с таким именем создать нельзя.
@@ -21,10 +22,10 @@ const RESERVED_NAMES: [&str; 22] = [
 /// Готовая тема в памяти.
 #[derive(Clone, Debug)]
 pub struct ThemeFiles {
-    name: String,
-    colors: Vec<u8>,
+    pub(crate) name: String,
+    pub(crate) colors: Vec<u8>,
     /// Путь внутри папки картинок через `/` → содержимое.
-    files: BTreeMap<String, Vec<u8>>,
+    pub(crate) files: BTreeMap<String, Vec<u8>>,
 }
 
 impl ThemeFiles {
@@ -39,6 +40,18 @@ impl ThemeFiles {
 
     pub fn add(&mut self, path: impl Into<String>, content: impl Into<Vec<u8>>) {
         self.files.insert(path.into(), content.into());
+    }
+
+    /// Можно ли записать такую тему на диск.
+    pub(crate) fn check(&self) -> Result<(), InstallError> {
+        if !is_file_name(&self.name) {
+            return Err(InstallError::BadName(self.name.clone()));
+        }
+        let bad_path = |path: &&String| !path.split('/').all(is_file_name) || *path == MANIFEST;
+        match self.files.keys().find(bad_path) {
+            Some(path) => Err(InstallError::BadPath(path.clone())),
+            None => Ok(()),
+        }
     }
 }
 
@@ -65,15 +78,8 @@ pub enum InstallError {
 }
 
 pub fn install(theme: &ThemeFiles, color_themes: &Path) -> Result<Installed, InstallError> {
-    if !is_file_name(&theme.name) {
-        return Err(InstallError::BadName(theme.name.clone()));
-    }
-    let bad_path = |path: &&String| !path.split('/').all(is_file_name) || *path == MANIFEST;
-    if let Some(path) = theme.files.keys().find(bad_path) {
-        return Err(InstallError::BadPath(path.clone()));
-    }
-
-    let folder = color_themes.join(&theme.name);
+    theme.check()?;
+    let folder = color_themes.join(theme_io::image_folder(&theme.name));
     let path = with_extension(color_themes, &theme.name, COLOR_EXTENSION);
     let archive = with_extension(color_themes, &theme.name, ARCHIVE_EXTENSION);
     let manifest = folder.join(MANIFEST);
@@ -131,20 +137,24 @@ fn list<'a>(paths: impl Iterator<Item = &'a String>) -> Vec<u8> {
 
 /// Записывает файл, если он изменился. Замена происходит целиком, чтобы REAPER
 /// не прочитал половину картинки.
-fn write(path: &Path, content: &[u8]) -> Result<bool, InstallError> {
+pub(crate) fn write(path: &Path, content: &[u8]) -> Result<bool, InstallError> {
     if fs::read(path).is_ok_and(|existing| existing == content) {
         return Ok(false);
     }
+    let mut partial = path.as_os_str().to_owned();
+    partial.push(".part");
     let write_whole = || {
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder)?;
         }
-        let mut partial = path.as_os_str().to_owned();
-        partial.push(".part");
         fs::write(&partial, content)?;
         fs::rename(&partial, path)
     };
-    write_whole().map_err(io_error(path))?;
+    if let Err(error) = write_whole() {
+        // Недописанный файл никому не нужен; причина уже известна.
+        let _ = fs::remove_file(&partial);
+        return Err(io_error(path)(error));
+    }
     Ok(true)
 }
 

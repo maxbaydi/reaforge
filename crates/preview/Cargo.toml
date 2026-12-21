@@ -1,0 +1,24 @@
+[package]
+name = "preview"
+description = "Предпросмотр панелей темы: раскладка по WALTER и отрисовка"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+art = { workspace = true }
+base64 = { workspace = true }
+catalog = { workspace = true }
+compiler = { workspace = true }
+project = { workspace = true }
+theme-io = { workspace = true }
+walter = { workspace = true }
+dioxus = { workspace = true, features = ["lib"] }
+
+[dev-dependencies]
+library = { workspace = true }
+
+[lints]
+workspace = true

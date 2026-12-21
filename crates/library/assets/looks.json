@@ -1,0 +1,35 @@
+[
+  {"names": ["Клавиша", "Key"], "skin": {"button": {"radius": 3, "relief": 0.4, "shadow": 1}}},
+  {"names": ["Плоская", "Flat"], "skin": {"button": {"radius": 4, "relief": 0, "border-width": 0}}},
+  {"names": ["Пульт", "Console"], "skin": {"button": {"radius": 2, "relief": 0.75, "shadow": 1.5, "border-width": 1, "press": 0.28}}},
+  {"names": ["Контур", "Outline"], "skin": {"button": {"radius": 4, "relief": 0, "face": "control/00", "border": "control", "border-width": 1, "hover": 0.2}}},
+  {"names": ["Таблетка", "Pill"], "skin": {"button": {"radius": 20, "relief": 0.15, "border-width": 0, "inset": 1, "glyph-size": 0.56}}},
+  {"names": ["Утопленная", "Inset"], "skin": {"button": {"radius": 3, "relief": 0, "face": "field", "border": "line", "ink": "text-quiet"}}},
+  {"names": ["Лампа", "Lamp"], "skin": {"button": {"radius": 3, "relief": 0.3, "shadow": 1, "lit-face": false, "ink": "text-quiet"}}},
+  {"names": ["Без рамки", "Borderless"], "skin": {"button": {"face": "control/00", "border-width": 0, "relief": 0, "ink": "text-quiet", "lit-face": false}}},
+
+  {"names": ["Колпачок", "Cap"], "skin": {"fader": {}}},
+  {"names": ["Пульт", "Console"], "skin": {"fader": {"groove-width": 3, "thumb": "control", "thumb-size": 0.9, "thumb-aspect": 1.9, "radius": 2, "mark": "text-bright", "relief": 0.8, "shadow": 3}}},
+  {"names": ["Круглый", "Round"], "skin": {"fader": {"groove-width": 4, "thumb": "text", "thumb-size": 0.6, "thumb-aspect": 1, "radius": 20, "mark": "text/00", "relief": 0.2, "shadow": 1.5}}},
+  {"names": ["Плоский", "Flat"], "skin": {"fader": {"groove-width": 6, "thumb": "accent", "thumb-size": 0.7, "thumb-aspect": 0.6, "radius": 2, "border": "accent/00", "mark": "accent/00", "relief": 0, "shadow": 0}}},
+  {"names": ["Тонкий", "Slim"], "skin": {"fader": {"groove": "control", "groove-width": 2, "thumb": "text-bright", "thumb-size": 0.62, "thumb-aspect": 0.4, "radius": 1.5, "border": "line/00", "mark": "text-bright/00", "relief": 0, "shadow": 1}}},
+
+  {"names": ["С дугой", "Arc"], "skin": {"knob": {}}},
+  {"names": ["Пульт", "Console"], "skin": {"knob": {"relief": 0.9, "arc": 0, "pointer-width": 2}}},
+  {"names": ["Плоская", "Flat"], "skin": {"knob": {"relief": 0, "border": "control/00", "arc": 2.5, "pointer": "accent", "pointer-width": 2}}},
+  {"names": ["Кольцо", "Ring"], "skin": {"knob": {"body": "field", "relief": 0, "border": "line/00", "arc": 3.5, "pointer": "text-quiet", "pointer-width": 1.2}}},
+
+  {"names": ["Три зоны", "Three zones"], "skin": {"meter": {}}},
+  {"names": ["Плавный", "Smooth"], "skin": {"meter": {"smooth": true, "mid-at": 0.72, "high-at": 0.94}}},
+  {"names": ["Одноцветный", "Single color"], "skin": {"meter": {"low": "accent", "mid": "accent", "high": "meter-high", "mid-at": 0.7, "high-at": 0.95, "unlit": 0.1}}},
+
+  {"names": ["Строка", "Row"], "skin": {"row": {}}},
+  {"names": ["Сплошная", "Solid"], "skin": {"row": {"radius": 0, "gap": 1}}},
+  {"names": ["Таблетка", "Pill"], "skin": {"row": {"radius": 8, "gap": 2}}},
+  {"names": ["Цветная", "Colored"], "skin": {"row": {"radius": 3, "gap": 2, "on": "effects/70", "bypass": "control/60", "offline": "record/60"}}},
+
+  {"names": ["Панель", "Panel"], "skin": {"plate": {}}},
+  {"names": ["Экран", "Display"], "skin": {"plate": {"radius": 5, "face": "field", "border-width": 1, "relief": 0.6, "sunken": true}}},
+  {"names": ["Карточка", "Card"], "skin": {"plate": {"radius": 6, "inset": 1, "face": "panel-raised", "border-width": 1, "relief": 0.4}}},
+  {"names": ["Гладкая", "Plain"], "skin": {"plate": {"relief": 0}}}
+]

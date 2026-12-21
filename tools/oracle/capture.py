@@ -1,6 +1,7 @@
 """Снимок главного окна REAPER без захвата фокуса: capture.py <pid> <файл.png>.
 
-Снимает само окно, даже если его закрывают другие. Только Windows.
+Снимает само окно, даже если его закрывают другие. В стандартный вывод пишет
+текст консоли REAPER: туда попадают предупреждения о теме. Только Windows.
 """
 
 import ctypes
@@ -10,7 +11,11 @@ import zlib
 from ctypes import wintypes
 
 MAIN_WINDOW_CLASS = "REAPERwnd"
+CONSOLE_TITLE = "ReaScript console output"
+CONSOLE_TEXT_CLASS = "Edit"
 RENDER_FULL_CONTENT = 2
+WM_GETTEXT = 0x000D
+WM_GETTEXTLENGTH = 0x000E
 
 user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
 user32.SetProcessDPIAware()
@@ -19,22 +24,57 @@ for function in (gdi32.CreateCompatibleDC, gdi32.CreateCompatibleBitmap, gdi32.S
     function.restype = ctypes.c_void_p
 
 
-def main_window(pid):
+def callback(visit):
+    return ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)(visit)
+
+
+def class_name(window):
+    name = ctypes.create_unicode_buffer(64)
+    user32.GetClassNameW(window, name, 64)
+    return name.value
+
+
+def text(window):
+    length = user32.SendMessageW(window, WM_GETTEXTLENGTH, 0, 0)
+    buffer = ctypes.create_unicode_buffer(length + 1)
+    user32.SendMessageW(window, WM_GETTEXT, length + 1, buffer)
+    return buffer.value
+
+
+def windows(pid):
     found = []
 
     def visit(window, _):
         owner = wintypes.DWORD()
         user32.GetWindowThreadProcessId(window, ctypes.byref(owner))
-        name = ctypes.create_unicode_buffer(64)
-        user32.GetClassNameW(window, name, 64)
-        if owner.value == pid and name.value == MAIN_WINDOW_CLASS:
+        if owner.value == pid:
             found.append(window)
         return True
 
-    user32.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)(visit), 0)
-    if not found:
-        sys.exit("главное окно REAPER не найдено")
-    return found[0]
+    user32.EnumWindows(callback(visit), 0)
+    return found
+
+
+def main_window(pid):
+    for window in windows(pid):
+        if class_name(window) == MAIN_WINDOW_CLASS:
+            return window
+    sys.exit("главное окно REAPER не найдено")
+
+
+def console(pid):
+    """Текст консоли, если REAPER её открыл."""
+    parts = []
+
+    def visit(control, _):
+        if class_name(control) == CONSOLE_TEXT_CLASS:
+            parts.append(text(control))
+        return True
+
+    for window in windows(pid):
+        if text(window) == CONSOLE_TITLE:
+            user32.EnumChildWindows(window, callback(visit), 0)
+    return "\n".join(parts)
 
 
 def pixels(window):
@@ -67,5 +107,8 @@ def png(width, height, bgrx):
 
 
 if __name__ == "__main__":
+    process = int(sys.argv[1])
     with open(sys.argv[2], "wb") as output:
-        output.write(png(*pixels(main_window(int(sys.argv[1])))))
+        output.write(png(*pixels(main_window(process))))
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+    print(console(process))

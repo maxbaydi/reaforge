@@ -21,6 +21,24 @@ impl Drawmode {
     }
 }
 
+/// Папка картинок темы с этим именем.
+///
+/// REAPER для Windows читает её имя в кодировке системы, а не в UTF-8: папку с
+/// русским именем он не находит и рисует встроенные панели. Поэтому имя, в
+/// котором есть не только ASCII, заменяется постоянным кодом.
+pub fn image_folder(theme: &str) -> String {
+    if theme.is_ascii() {
+        return theme.to_owned();
+    }
+    // FNV-1a: результат не зависит от версии программы и компилятора.
+    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+    const PRIME: u64 = 0x0100_0000_01b3;
+    let hash = theme.bytes().fold(OFFSET, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(PRIME)
+    });
+    format!("reaforge-{hash:016x}")
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ColorFile {
     image_folder: String,
@@ -29,10 +47,9 @@ pub struct ColorFile {
 }
 
 impl ColorFile {
-    /// `image_folder` — папка картинок рядом с файлом.
-    pub fn new(image_folder: impl Into<String>) -> Self {
+    pub fn new(theme: &str) -> Self {
         Self {
-            image_folder: image_folder.into(),
+            image_folder: image_folder(theme),
             numbers: Vec::new(),
             fonts: Vec::new(),
         }

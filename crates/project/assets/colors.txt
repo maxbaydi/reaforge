@@ -1,0 +1,373 @@
+# Цвета REAPER 7: ключ, откуда берётся цвет, название по-русски и по-английски.
+#
+# Источник цвета:
+#   panel             цвет палитры
+#   ground>text:20    от первого цвета ко второму на 20 %
+#   ink:accent        чёрный или белый — что лучше читается на этом цвете
+#   hue:200           насыщенный цвет с этим оттенком, 0–359
+#   #ff0000           постоянный цвет
+#   mode:0:0.5        режим наложения и непрозрачность, это не цвет
+#   =1                число как есть
+# Ключи `имя[от-до]` раскрываются в ряд, {} в названии — номер с единицы.
+
+[windows]
+col_main_bg = panel | Фон окон | Window background
+col_main_text = text | Текст окон | Window text
+col_main_editbk = field | Поля ввода | Edit fields
+col_main_bg2 = panel | Фон главного окна | Main window background
+col_main_text2 = text | Текст главного окна | Main window text
+col_main_textshadow = panel | Тень текста | Text shadow
+col_main_3dhl = panel-raised | Светлый край | Light edge
+col_main_3dsh = line | Тёмный край | Dark edge
+col_main_resize2 = accent | Граница под указателем | Pane edge under the pointer
+col_nodarkmodemiscwnd = =1
+col_buttonbg = control | Фон кнопок | Button background
+col_toolbar_text = text-quiet | Текст тулбара | Toolbar text
+col_toolbar_text_on = accent | Текст включённой кнопки тулбара | Toolbar text, on
+col_toolbar_frame = line | Рамка тулбара | Toolbar frame
+toolbararmed_color = record | Взведённая кнопка тулбара | Armed toolbar button
+toolbararmed_drawmode = mode:0:0.4
+io_text = text | Текст окна маршрутов | Routing window text
+io_3dhl = panel-raised | Светлый край окна маршрутов | Routing window light edge
+io_3dsh = line | Тёмный край окна маршрутов | Routing window dark edge
+docker_bg = ground | Фон дока | Docker background
+docker_shadow = line | Тень вкладок дока | Docker tab shadow
+docker_selface = panel-raised | Выбранная вкладка | Selected tab
+docker_unselface = panel-sunken | Вкладка | Tab
+docker_text = text-quiet | Текст вкладки | Tab text
+docker_text_sel = text | Текст выбранной вкладки | Selected tab text
+col_repos = accent | Место при перетаскивании окна | Drag and drop preview
+windowtab_bg = ground | Фон вкладок окон | Window tabs background
+
+[lists]
+genlist_bg = panel-sunken | Фон списка | List background
+genlist_fg = text | Текст списка | List text
+genlist_grid = line | Линии списка | List grid
+genlist_selbg = selected | Выбранная строка | Selected row
+genlist_selfg = text-bright | Текст выбранной строки | Selected row text
+genlist_seliabg = panel-raised | Выбранная строка без фокуса | Selected row, inactive
+genlist_seliafg = text | Её текст | Its text
+genlist_hilite = accent | Подсвеченный текст | Highlighted text
+genlist_hilite_sel = accent>text-bright:40 | Подсвеченный текст в выбранной строке | Highlighted text, selected row
+genlist_hilite_dark = accent | Подсвеченный текст, тёмное окно | Highlighted text, dark window
+genlist_hilite_dark_sel = accent>text-bright:40 | Подсвеченный текст в выбранной строке, тёмное окно | Highlighted text, selected row, dark window
+midieditorlist_bg = panel-sunken | Список событий MIDI | MIDI event list
+midieditorlist_fg = text | Его текст | Event list text
+midieditorlist_grid = line | Его линии | Event list grid
+midieditorlist_selbg = selected | Выбранное событие | Selected event
+midieditorlist_selfg = text-bright | Текст выбранного события | Selected event text
+midieditorlist_seliabg = panel-raised | Выбранное событие без фокуса | Selected event, inactive
+midieditorlist_seliafg = text | Его текст без фокуса | Selected event text, inactive
+midieditorlist_bg2 = panel | Вторые строки событий | Secondary event rows
+midieditorlist_fg2 = text-quiet | Текст вторых строк | Secondary event text
+midieditorlist_selbg2 = selected>panel:40 | Выбранная вторая строка | Selected secondary row
+midieditorlist_selfg2 = text | Её текст | Its text
+col_explorer_sel = accent | Выделение в обозревателе | Media explorer selection
+col_explorer_seldm = mode:0:0.25
+col_explorer_seledge = accent | Край выделения в обозревателе | Media explorer selection edge
+col_explorer_playtext = accent | Играющий файл в обозревателе | Media explorer playing file
+col_explorer_playtext_dark = accent | Играющий файл, тёмное окно | Media explorer playing file, dark window
+explorer_grid = ground>text:25 | Сетка обозревателя | Media explorer grid
+explorer_pitchtext = text | Высота тона в обозревателе | Media explorer pitch text
+
+[arrange]
+col_arrangebg = ground | Пустое место | Empty area
+arrange_vgrid = ground>text:4 | Полосы пустого места | Empty area shading
+col_tr1_bg = ground>panel:45 | Нечётный трек | Odd track
+col_tr2_bg = ground>panel:70 | Чётный трек | Even track
+selcol_tr1_bg = ground>selected:55 | Выделенный нечётный трек | Selected odd track
+selcol_tr2_bg = ground>selected:65 | Выделенный чётный трек | Selected even track
+col_tr1_divline = line | Граница нечётного трека | Odd track divider
+col_tr2_divline = line | Граница чётного трека | Even track divider
+col_gridlines2 = ground>text:18 | Сетка: такты | Grid: measures
+col_gridlines2dm = mode:0:1
+col_gridlines3 = ground>text:12 | Сетка: доли | Grid: beats
+col_gridlines3dm = mode:0:1
+col_gridlines = ground>text:8 | Сетка: между долями | Grid: between beats
+col_gridlines1dm = mode:0:1
+guideline_color = accent | Направляющая | Guide line
+guideline_drawmode = mode:0:0.8
+col_cursor = text-bright | Курсор правки | Edit cursor
+col_cursor2 = text-bright>accent:50 | Курсор правки, мигание | Edit cursor, blinking
+playcursor_color = automation | Курсор воспроизведения | Play cursor
+playcursor_drawmode = mode:0:0.9
+col_tl_bg = panel-sunken | Линейка времени | Timeline
+col_tl_fg = text | Отметки линейки | Timeline markings
+col_tl_fg2 = text-quiet>panel-sunken:35 | Мелкие отметки | Minor timeline markings
+col_tl_bgsel = accent | Выделение времени | Time selection
+timesel_drawmode = mode:0:0.2
+col_tl_bgsel2 = accent>panel-sunken:55 | Петля на линейке | Loop on the timeline
+marquee_fill = accent | Рамка выделения | Marquee
+marquee_drawmode = mode:0:0.2
+marquee_outline = accent | Край рамки | Marquee outline
+marqueezoom_fill = text | Рамка увеличения | Zoom marquee
+marqueezoom_drawmode = mode:0:0.15
+marqueezoom_outline = text | Край рамки увеличения | Zoom marquee outline
+areasel_fill = automation | Область правки | Razor edit area
+areasel_drawmode = mode:0:0.25
+areasel_outline = automation | Край области правки | Razor edit outline
+areasel_outlinemode = mode:0:1
+mouseitem_color = accent | Клип под указателем | Item under the pointer
+mouseitem_mode = mode:0:0.3
+mute_overlay_col = ground | Поверх выключенного трека | Muted track overlay
+mute_overlay_mode = mode:0:0.55
+locked_overlay_col = ground | Поверх закрытого трека | Locked track overlay
+locked_overlay_mode = mode:0:0.4
+pinned_track_gap = line | Под закреплёнными треками | Below pinned tracks
+pinned_track_gap_mode = mode:0:1
+tcp_pinned_track_gap = line | Под закреплёнными панелями | Below pinned track panels
+tcp_pinned_track_gap_mode = mode:0:1
+tcp_pinned_track_gap_unreachable = record | Закреплённые панели не помещаются | Pinned track panels do not fit
+
+[markers]
+region = effects | Регион | Region
+region_edge = effects>text-bright:25 | Край региона | Region edge
+region_edge_sel = text-bright | Край выбранного региона | Selected region edge
+region_lane_bg = panel-sunken | Полоса регионов | Region lane
+region_lane_text = text | Текст региона | Region text
+marker = record | Маркер | Marker
+marker_edge = record>text-bright:25 | Край маркера | Marker edge
+marker_edge_sel = text-bright | Край выбранного маркера | Selected marker edge
+marker_lane_bg = panel-sunken | Полоса маркеров | Marker lane
+marker_lane_text = text | Текст маркера | Marker text
+col_tsigmark = monitor | Смена размера | Time signature marker
+ts_lane_bg = panel-sunken | Полоса темпа | Tempo lane
+ts_lane_text = text-quiet | Текст темпа | Tempo text
+timesig_sel_bg = selected | Выбранная смена размера | Selected time signature
+
+[items]
+col_mi_bg = accent>ground:42 | Клип | Item
+col_mi_bg2 = accent>ground:42 | Клип на чётном треке | Item on an even track
+col_tr1_itembgsel = accent>text-bright:18 | Выделенный клип | Selected item
+col_tr2_itembgsel = accent>text-bright:18 | Выделенный клип на чётном треке | Selected item on an even track
+itembg_drawmode = mode:0:1
+col_mi_label = ink:accent>ground:42 | Название клипа | Item name
+col_mi_label_sel = ink:accent>text-bright:18 | Название выделенного клипа | Selected item name
+col_mi_label_float = text | Название над клипом | Name above the item
+col_mi_label_float_sel = text-bright | Название над выделенным клипом | Name above the selected item
+col_tr1_peaks = ground>accent:14 | Волна | Peaks
+col_tr2_peaks = ground>accent:14 | Волна на чётном треке | Peaks on an even track
+col_tr1_ps2 = ground>accent:8 | Волна выделенного клипа | Selected item peaks
+col_tr2_ps2 = ground>accent:8 | Волна выделенного клипа на чётном треке | Selected item peaks on an even track
+col_peaksedge = ground>accent:30 | Край волны | Peaks edge
+col_peaksedge2 = ground>accent:30 | Край волны на чётном треке | Peaks edge on an even track
+col_peaksedgesel = ground>accent:22 | Край волны выделенного клипа | Selected peaks edge
+col_peaksedgesel2 = ground>accent:22 | Край волны выделенного клипа на чётном треке | Selected peaks edge on an even track
+cc_chase_drawmode = mode:0:0.4
+col_peaksfade = monitor | Волна в кроссфейде | Crossfade peaks
+col_peaksfade2 = effects | Вторая волна в кроссфейде | Second crossfade peaks
+col_mi_fades = text-bright | Линия фейда | Fade line
+col_mi_fade2 = text-bright | Край линии фейда | Fade line edge
+col_mi_fade2_drawmode = mode:0:0.35
+fadezone_color = ground | Тихая часть фейда | Quiet part of a fade
+fadezone_drawmode = mode:0:0.35
+fadearea_color = ground | Область фейда | Fade area
+fadearea_drawmode = mode:0:0.15
+col_mi_left = text-bright | Левый край клипа | Item left edge
+col_mi_leftb = mode:0:0.15
+col_mi_leftsel = text-bright | Левый край выделенного клипа | Selected item left edge
+col_mi_leftselb = mode:0:0.3
+selitem_dot = text-bright | Отметка выделенного клипа | Selected item mark
+selitem_tag = accent | Метка выделенного дубля | Selected take tag
+activetake_tag = automation | Метка активного дубля | Active take tag
+inactive_take_overlay_col = ground | Поверх неактивных дублей | Inactive take overlay
+inactive_take_overlay_mode = mode:0:0.5
+item_grouphl = automation | Клип выделен через группу | Item selected by its group
+col_offlinetext = record | Источник не найден | Missing media text
+col_stretchmarker = text | Маркер растяжения | Stretch marker
+col_stretchmarker_h0 = text | Растяжение без изменений | Unstretched
+col_stretchmarker_h1 = monitor | Растянуто | Stretched
+col_stretchmarker_h2 = record | Сжато | Compressed
+col_stretchmarker_b = text-bright | Край маркера растяжения | Stretch marker edge
+col_stretchmarkerm = automation | Маркер с изменением | Edited stretch marker
+col_stretchmarker_text = text | Текст растяжения | Stretch text
+col_stretchmarker_tm = automation | Маркер перехода | Transient stretch marker
+take_marker = solo | Маркер дубля | Take marker
+take_marker_sel = solo>text-bright:40 | Выбранный маркер дубля | Selected take marker
+
+[lanes]
+track_lane_tabcol = control | Кнопка дорожки | Lane button
+track_lanesolo_tabcol = solo | Играющая дорожка | Playing lane
+track_lanesolo_text = ink:solo | Её текст | Playing lane text
+track_lane_gutter = ground>text:20 | Место новой дорожки | New lane area
+track_lane_gutter_drawmode = mode:0:0.5
+linkedlane_fill = solo | Составная область | Comp area
+linkedlane_fillmode = mode:0:0.15
+linkedlane_outline = solo | Край составной области | Comp area outline
+linkedlane_outlinemode = mode:0:0.8
+linkedlane_unsynced = monitor | Область отличается от дорожки | Comp area out of sync
+linkedlane_unsynced_mode = mode:0:0.8
+
+[tracks]
+col_tracklistbg = ground | Место под треками | Below the tracks
+col_tcp_text = text | Текст панели | Panel text
+col_tcp_textsel = text-bright | Текст выделенного трека | Selected track text
+col_seltrack = selected | Выделенная панель | Selected panel
+col_seltrack2 = panel | Панель | Panel
+tcplocked_color = ground | Поверх закрытой панели | Locked panel overlay
+tcplocked_drawmode = mode:0:0.5
+col_fadearm = record>field:45 | Фейдер пишет автоматизацию | Fader writing automation
+col_fadearm2 = automation>field:45 | Фейдер читает автоматизацию | Fader reading automation
+col_fadearm3 = monitor>field:45 | Фейдер ждёт касания | Fader waiting for touch
+tcp_list_scrollbar = text | Прокрутка списков | List scrollbar
+tcp_list_scrollbar_mode = mode:0:0.2
+tcp_list_scrollbar_mouseover = text | Прокрутка под указателем | List scrollbar, hovered
+tcp_list_scrollbar_mouseover_mode = mode:0:0.4
+
+[mixer]
+col_mixerbg = ground | Пустое место микшера | Empty mixer area
+mcp_fx_normal = text | Эффект | Effect
+mcp_fx_bypassed = text-quiet | Обойдённый эффект | Bypassed effect
+mcp_fx_offlined = record | Выгруженный эффект | Offline effect
+mcp_fxparm_normal = text | Параметр | Parameter
+mcp_fxparm_bypassed = text-quiet | Параметр обойдённого эффекта | Bypassed effect parameter
+mcp_fxparm_offlined = record | Параметр выгруженного эффекта | Offline effect parameter
+mcp_sends_normal = text | Посыл | Send
+mcp_sends_muted = record | Выключенный посыл | Muted send
+mcp_send_midihw = automation | Посыл на внешний MIDI | MIDI hardware send
+mcp_sends_levels = accent | Уровень посыла | Send level
+mcp_list_scrollbar = text | Прокрутка списков | List scrollbar
+mcp_list_scrollbar_mode = mode:0:0.2
+mcp_list_scrollbar_mouseover = text | Прокрутка под указателем | List scrollbar, hovered
+mcp_list_scrollbar_mouseover_mode = mode:0:0.4
+col_routinghl1 = solo | Посыл до фейдера | Pre-fader send
+col_routinghl2 = effects | Посыл до эффектов | Pre-effects send
+col_routingact = automation | Посыл с сигналом | Send with signal
+
+[meters]
+# Ноль убирает тёмные строки, которые REAPER рисует поверх индикаторов.
+col_vudoint = =0
+col_vuclip = meter-high | Перегрузка | Clipping
+col_vudbscale = text-quiet | Шкала индикатора | Meter scale
+col_vudbscale2 = text | Шкала индикатора при записи | Meter scale, record armed
+col_vutop = meter-high | Верх шкалы | Top of the scale
+col_vumid = meter-mid | Середина шкалы | Middle of the scale
+col_vubot = meter-low | Низ шкалы | Bottom of the scale
+col_vuintcol = field | Фон индикатора | Meter background
+col_vumidi = accent | Сигнал MIDI | MIDI activity
+col_vuind1 = field | Лампа: тишина | Lamp: silence
+col_vuind2 = meter-low>field:55 | Лампа: тихо | Lamp: low
+col_vuind3 = meter-low | Лампа: средне | Lamp: medium
+col_vuind4 = meter-high | Лампа: громко | Lamp: hot
+vu_gr_bgcol = field | Фон компрессии | Gain reduction background
+vu_gr_fgcol = monitor | Компрессия | Gain reduction
+
+[transport]
+col_trans_bg = field | Поле состояния | Status field
+col_trans_fg = text | Текст состояния | Status text
+col_transport_editbk = field | Поля транспорта | Transport edit fields
+playrate_edited = monitor | Скорость изменена | Changed play rate
+
+[envelopes]
+col_env1 = automation | Громкость до эффектов | Volume before effects
+col_env2 = hue:158 | Громкость | Volume
+env_trim_vol = hue:325 | Подстройка громкости | Trim volume
+col_env3 = record | Панорама до эффектов | Pan before effects
+col_env4 = monitor | Панорама | Pan
+env_track_mute = hue:348 | Мьют | Mute
+col_env5 = hue:175 | Скорость | Play rate
+col_env6 = hue:188 | Темп | Tempo
+col_env7 = solo | Громкость посыла | Send volume
+col_env8 = hue:84 | Панорама посыла | Send pan
+col_env9 = hue:62 | Громкость посыла 2 | Send volume 2
+col_env10 = hue:74 | Панорама посыла 2 | Send pan 2
+env_sends_mute = hue:14 | Мьют посыла | Send mute
+col_env11 = hue:196 | Громкость выхода | Output volume
+col_env12 = hue:52 | Панорама выхода | Output pan
+col_env13 = hue:270 | Параметр эффекта 1 | Effect parameter 1
+col_env14 = effects | Параметр эффекта 2 | Effect parameter 2
+col_env15 = hue:236 | Параметр эффекта 3 | Effect parameter 3
+col_env16 = hue:182 | Параметр эффекта 4 | Effect parameter 4
+env_item_vol = hue:340 | Громкость дубля | Take volume
+env_item_pan = hue:34 | Панорама дубля | Take pan
+env_item_mute = hue:310 | Мьют дубля | Take mute
+env_item_pitch = hue:186 | Высота дубля | Take pitch
+env_item_sampleedit = hue:216 | Правка сэмплов дубля | Take sample edit
+auto_item_unsel = control | Элемент автоматизации | Automation item
+col_envlane1_divline = line | Граница нечётной огибающей | Odd envelope divider
+col_envlane2_divline = line | Граница чётной огибающей | Even envelope divider
+
+[midi]
+midi_trackbg1 = ground>panel:65 | Белая клавиша | Natural note row
+midi_trackbg2 = ground>panel:25 | Чёрная клавиша | Sharp note row
+midi_trackbg_outer1 = ground>field:40 | Белая клавиша за клипом | Natural row outside the item
+midi_trackbg_outer2 = ground>field:65 | Чёрная клавиша за клипом | Sharp row outside the item
+midi_selpitch1 = ground>accent:22 | Выбранная белая клавиша | Selected natural row
+midi_selpitch2 = ground>accent:16 | Выбранная чёрная клавиша | Selected sharp row
+midi_selbg = accent | Выделение времени | Time selection
+midi_selbg_drawmode = mode:0:0.12
+midi_rulerbg = panel-sunken | Линейка | Ruler
+midi_rulerfg = text-quiet | Отметки линейки | Ruler markings
+midi_grid2 = ground>text:22 | Сетка: такты | Grid: measures
+midi_griddm2 = mode:0:1
+midi_grid3 = ground>text:15 | Сетка: доли | Grid: beats
+midi_griddm3 = mode:0:1
+midi_grid1 = ground>text:10 | Сетка: между долями | Grid: between beats
+midi_griddm1 = mode:0:1
+midi_gridhc = ground>text:25 | Середина дорожки CC | CC lane center
+midi_gridhcdm = mode:0:1
+midi_gridh = ground>text:12 | Линии дорожки CC | CC lane lines
+midi_gridhdm = mode:0:1
+midi_ccbut = text-quiet | Кнопки дорожек CC | CC lane buttons
+midi_ccbut_text = text | Текст кнопок CC | CC button text
+midi_ccbut_arrow = text-quiet | Стрелка кнопок CC | CC button arrow
+midioct = ground>text:20 | Граница октавы | Octave line
+midi_inline_trackbg1 = ground>panel:65 | Белая клавиша на треке | Inline natural row
+midi_inline_trackbg2 = ground>panel:25 | Чёрная клавиша на треке | Inline sharp row
+midioct_inline = ground>text:20 | Граница октавы на треке | Inline octave line
+midi_endpt = accent | Конец клипа | Item end
+midi_notebg = accent>ground:15 | Нота | Note
+midi_notefg = text-bright | Выбранная нота | Selected note
+midi_notemute = control | Выключенная нота | Muted note
+midi_notemute_sel = control>text-bright:40 | Выбранная выключенная нота | Selected muted note
+midi_itemctl = text-quiet | Края ноты | Note edges
+midi_ofsn = text-quiet | Нота за краем окна | Note outside the view
+midi_ofsnsel = text-bright | Выбранная нота за краем окна | Selected note outside the view
+midi_editcurs = text-bright | Курсор правки | Edit cursor
+midi_pkey1 = #e6e7e9 | Белые клавиши | White keys
+midi_pkey2 = #1c1d20 | Чёрные клавиши | Black keys
+midi_pkey3 = accent | Нажатая клавиша | Pressed key
+midi_noteon_flash = accent | Вспышка клавиши | Key flash
+midi_leftbg = panel | Поле клавиатуры | Keyboard area
+midifont_col_light_unsel = text-bright | Текст ноты, светлый | Note text, light
+midifont_col_dark_unsel = #101113 | Текст ноты, тёмный | Note text, dark
+midifont_mode_unsel = mode:0:0.8
+midifont_col_light = text-bright | Текст выбранной ноты, светлый | Selected note text, light
+midifont_col_dark = #101113 | Текст выбранной ноты, тёмный | Selected note text, dark
+midifont_mode = mode:0:1
+score_bg = #f4f3ef | Нотный лист | Score paper
+score_fg = #17181a | Ноты | Score notes
+score_sel = accent | Выбранные ноты | Selected score notes
+score_timesel = accent>text-bright:75 | Выделение времени в нотах | Score time selection
+score_loop = solo | Петля в нотах | Score loop
+
+[wiring]
+wiring_grid2 = ground>text:6 | Сетка схемы | Diagram grid
+wiring_grid = ground>text:10 | Крупная сетка схемы | Major diagram grid
+wiring_border = text-quiet | Рамка блока | Block border
+wiring_tbg = panel | Блок трека | Track block
+wiring_ticon = text | Значок трека | Track icon
+wiring_recbg = record>panel:60 | Блок с записью | Armed block
+wiring_recitem = record>panel:75 | Клип с записью | Recording item
+wiring_media = automation>panel:65 | Клипы | Media
+wiring_recv = control | Приём | Receive
+wiring_send = control | Посыл | Send
+wiring_fader = accent | Фейдер | Fader
+wiring_parent = effects | Отправка в папку | Parent send
+wiring_parentwire_border = line | Край провода в папку | Parent wire edge
+wiring_parentwire_master = text | Провод в мастер | Wire to the master
+wiring_parentwire_folder = text-quiet | Провод в папку | Wire to the folder
+wiring_pin_normal = text | Вывод | Pin
+wiring_pin_connected = automation | Подключённый вывод | Connected pin
+wiring_pin_disconnected = record>panel:55 | Отключённый вывод | Disconnected pin
+wiring_horz_col = control | Полоса схемы | Diagram strip
+wiring_sendwire = text-quiet | Провод посыла | Send wire
+wiring_hwoutwire = text-quiet | Провод на выход | Output wire
+wiring_recinputwire = record | Провод входа записи | Record input wire
+wiring_hwout = control | Выход | Hardware output
+wiring_recinput = record>panel:45 | Вход записи | Record input
+wiring_activity = automation | Сигнал | Activity
+
+[groups]
+autogroup = text-bright | Временная группа | Temporary group
+group_[0-63] = hue | Группа {} | Group {}

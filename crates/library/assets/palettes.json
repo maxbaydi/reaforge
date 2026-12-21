@@ -1,0 +1,58 @@
+[
+  {"names": ["Графит", "Graphite"], "palette": {
+    "ground": "#1d1f22", "panel": "#2a2c30", "panel-raised": "#33363b", "panel-sunken": "#24262a", "selected": "#3d434b",
+    "line": "#17181b", "field": "#151719", "control": "#454a52",
+    "text": "#d6d8dc", "text-quiet": "#9da2ab", "text-bright": "#ffffff",
+    "accent": "#4d9fe0", "mute": "#3fa7d6", "solo": "#e9c446", "record": "#e5484d", "monitor": "#e8953a",
+    "effects": "#5b9bd5", "automation": "#5fb572",
+    "meter-low": "#4fae62", "meter-mid": "#e0b13c", "meter-high": "#d9483b"}},
+  {"names": ["Уголь", "Charcoal"], "palette": {
+    "ground": "#0e0f10", "panel": "#191a1c", "panel-raised": "#222426", "panel-sunken": "#131415", "selected": "#30343a",
+    "line": "#08090a", "field": "#0a0b0c", "control": "#34373b",
+    "text": "#cfd1d4", "text-quiet": "#8a8e95", "text-bright": "#ffffff",
+    "accent": "#ff8a3c", "mute": "#57a5ff", "solo": "#ffd23f", "record": "#ff4d4f", "monitor": "#ff9f45",
+    "effects": "#8f9cff", "automation": "#46c17a",
+    "meter-low": "#3fbf6b", "meter-mid": "#ffc53d", "meter-high": "#ff4d4f"}},
+  {"names": ["Студия", "Studio"], "palette": {
+    "ground": "#2b2b2d", "panel": "#3c3d40", "panel-raised": "#47484c", "panel-sunken": "#343538", "selected": "#565a62",
+    "line": "#232325", "field": "#1c1c1e", "control": "#5a5c61",
+    "text": "#ececee", "text-quiet": "#b4b6bb", "text-bright": "#ffffff",
+    "accent": "#4aa3ff", "mute": "#35b6e6", "solo": "#f7d443", "record": "#f0504e", "monitor": "#f49b3f",
+    "effects": "#4f8fe8", "automation": "#5fc46f",
+    "meter-low": "#45c45a", "meter-mid": "#f0c541", "meter-high": "#f0504e"}},
+  {"names": ["Полночь", "Midnight"], "palette": {
+    "ground": "#0f1420", "panel": "#182033", "panel-raised": "#212b43", "panel-sunken": "#131a2a", "selected": "#2d3b5c",
+    "line": "#0a0e17", "field": "#0b101a", "control": "#33415f",
+    "text": "#d3daea", "text-quiet": "#8f9cb8", "text-bright": "#ffffff",
+    "accent": "#6c8cff", "mute": "#45b8e8", "solo": "#f2cc5c", "record": "#ff5470", "monitor": "#ff9e64",
+    "effects": "#9d8cff", "automation": "#4fc9a0",
+    "meter-low": "#3ec7a3", "meter-mid": "#f2cc5c", "meter-high": "#ff5470"}},
+  {"names": ["Хвоя", "Pine"], "palette": {
+    "ground": "#161c1a", "panel": "#212a27", "panel-raised": "#2b3632", "panel-sunken": "#1b2320", "selected": "#384943",
+    "line": "#0f1412", "field": "#101513", "control": "#3b4a45",
+    "text": "#d5ded9", "text-quiet": "#94a59d", "text-bright": "#ffffff",
+    "accent": "#5cc09a", "mute": "#58a9d8", "solo": "#e6c65a", "record": "#e4595a", "monitor": "#e39a4d",
+    "effects": "#7aa7e0", "automation": "#8fc55e",
+    "meter-low": "#5cc09a", "meter-mid": "#e6c65a", "meter-high": "#e4595a"}},
+  {"names": ["Орех", "Walnut"], "palette": {
+    "ground": "#1f1a17", "panel": "#2f2823", "panel-raised": "#3a322c", "panel-sunken": "#27211d", "selected": "#4e4238",
+    "line": "#15110f", "field": "#17130f", "control": "#52473d",
+    "text": "#e8ded2", "text-quiet": "#b0a191", "text-bright": "#fffaf2",
+    "accent": "#e0a458", "mute": "#6fb0c9", "solo": "#efcb52", "record": "#de5243", "monitor": "#e88b3c",
+    "effects": "#8ea9d6", "automation": "#94b65c",
+    "meter-low": "#8fb85a", "meter-mid": "#efb944", "meter-high": "#de5243"}},
+  {"names": ["Светлая", "Light"], "palette": {
+    "ground": "#d9dbde", "panel": "#e9ebed", "panel-raised": "#f6f7f8", "panel-sunken": "#dfe1e4", "selected": "#c4d8ef",
+    "line": "#b1b5bb", "field": "#ffffff", "control": "#cfd3d8",
+    "text": "#24272c", "text-quiet": "#565c66", "text-bright": "#000000",
+    "accent": "#1f6fd1", "mute": "#2389bd", "solo": "#e3ae0c", "record": "#d3313a", "monitor": "#d97a16",
+    "effects": "#3f74c4", "automation": "#2f8f4c",
+    "meter-low": "#36a853", "meter-mid": "#e3a80c", "meter-high": "#d3313a"}},
+  {"names": ["Бумага", "Paper"], "palette": {
+    "ground": "#d8d1c4", "panel": "#e8e2d6", "panel-raised": "#f4efe6", "panel-sunken": "#dfd8cb", "selected": "#ecd2a8",
+    "line": "#b5ac9b", "field": "#fbf8f2", "control": "#cfc6b5",
+    "text": "#2f2a22", "text-quiet": "#645c4e", "text-bright": "#000000",
+    "accent": "#b4541a", "mute": "#2f7f9e", "solo": "#d9a21b", "record": "#bd3227", "monitor": "#cb7419",
+    "effects": "#4a6fa8", "automation": "#5b7f2e",
+    "meter-low": "#6b9a35", "meter-mid": "#d9a21b", "meter-high": "#bd3227"}}
+]

@@ -160,18 +160,10 @@ fn unknown_names_read_as_zero_and_words_are_not_numbers() {
 }
 
 #[test]
-fn front_keeps_order() {
-    let out = eval("front tcp.solo tcp.volume\nfront tcp.mute");
-    assert_eq!(
-        out.fronts().collect::<Vec<_>>(),
-        ["tcp.solo", "tcp.volume", "tcp.mute"]
-    );
-}
-
-#[test]
-fn assignment_order_lists_each_name_once() {
-    let out = eval("set b 1\nset a 1\nset b 2");
-    assert_eq!(out.assigned().collect::<Vec<_>>(), ["b", "a"]);
+fn front_does_not_affect_coordinates() {
+    let out = eval("set tcp.solo [1 2 3 4]\nfront tcp.solo tcp.mute");
+    assert_eq!(out.get("tcp.solo").unwrap()[..4], [1., 2., 3., 4.]);
+    assert_eq!(out.get("tcp.mute"), None);
 }
 
 #[test]

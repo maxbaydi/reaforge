@@ -3,7 +3,7 @@
 //! Правила — <https://www.reaper.fm/sdk/walter/images.php>.
 
 use image::{Rgba, RgbaImage};
-use theme_io::{KnobStack, Margins, Sliced};
+use theme_io::{KnobStack, Margins, Sliced, with_end_extent, with_margins, with_side_extent};
 
 const PINK: Rgba<u8> = Rgba([255, 0, 255, 255]);
 const YELLOW: Rgba<u8> = Rgba([255, 255, 0, 255]);
@@ -138,4 +138,29 @@ fn pink_line_sets_the_length_of_a_knob_frame() {
 fn uneven_knob_stack_drops_the_remainder() {
     let stack = KnobStack::new(&canvas(30, 22));
     assert_eq!((stack.frame_size(), stack.len()), ((22, 22), 1));
+}
+
+#[test]
+fn written_lines_are_read_back() {
+    let drawing = canvas(20, 12);
+    let margins = Margins {
+        left: 3,
+        top: 1,
+        right: 5,
+        bottom: 4,
+    };
+    let read = Sliced::new(with_margins(&drawing, margins));
+    assert_eq!(read.margins, margins);
+    assert_eq!(read.image, drawing);
+}
+
+#[test]
+fn thumb_extents_are_read_back() {
+    let drawing = canvas(20, 12);
+    let read = Sliced::new(with_side_extent(&drawing, 3));
+    assert_eq!((read.margins.left, read.margins.right), (3, 3));
+    assert_eq!(read.image, drawing);
+    let read = Sliced::new(with_end_extent(&drawing, 2));
+    assert_eq!((read.margins.top, read.margins.bottom), (2, 2));
+    assert_eq!(read.image, drawing);
 }

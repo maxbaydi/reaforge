@@ -1,0 +1,22 @@
+[package]
+name = "project"
+description = "Модель темы: элементы, правила, макеты, группы; файл проекта, отмена и повтор"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+catalog = { workspace = true }
+theme-io = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = "2.0.21"
+base64 = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

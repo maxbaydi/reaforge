@@ -1,0 +1,43 @@
+[package]
+name = "editor"
+description = "ReaForge: окно редактора тем REAPER"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "reaforge"
+path = "src/main.rs"
+
+[dependencies]
+art = { workspace = true }
+bridge = { workspace = true }
+bundle = { workspace = true }
+catalog = { workspace = true }
+editing = { workspace = true }
+library = { workspace = true }
+preview = { workspace = true }
+project = { workspace = true }
+theme-io = { workspace = true }
+walter = { workspace = true }
+dioxus = { workspace = true, features = ["lib", "launch", "desktop"] }
+base64 = { workspace = true }
+dirs = "6.0.0"
+rfd = "0.17.2"
+serde = { workspace = true }
+serde_json = { workspace = true }
+sys-locale = "0.3.2"
+thiserror = "2.0.21"
+tokio = { version = "1.49.0", features = ["rt", "time"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[build-dependencies]
+icon = { workspace = true }
+winresource = { version = "0.1.34", default-features = false }
+
+[lints]
+workspace = true

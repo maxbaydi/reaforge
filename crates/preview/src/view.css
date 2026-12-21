@@ -1,0 +1,45 @@
+/* Панель темы. Картинки приходят из Gallery: класс картинки задаёт переменные
+   --normal, --hover, --pressed и неподвижные края. */
+.rf-panel { position: relative; overflow: hidden; background: #1f2124; user-select: none; }
+.rf-frame { position: absolute; inset: 0; box-sizing: border-box; }
+.rf-piece { position: absolute; box-sizing: border-box; overflow: hidden; color: #c9cdd3; }
+
+/* Картинка растягивается так же, как в REAPER: края на месте, тянется середина. */
+.rf-image { border: 0 solid transparent; border-image: var(--normal) var(--edge) fill / var(--edge-width) stretch; }
+.rf-states:hover { border-image-source: var(--hover); }
+.rf-states:active { border-image-source: var(--pressed); }
+
+/* Тень лежит вокруг кнопки поверх панели и щелчкам не мешает. */
+.rf-piece.rf-states { overflow: visible; }
+.rf-picture { position: relative; display: block; flex: none; box-sizing: border-box; }
+.rf-picture.rf-strip { border: 0; background: var(--lit) 0 0 / 100% 100%; }
+.rf-states::after { content: ""; position: absolute; inset: var(--outset); pointer-events: none; border: 0 solid transparent; border-image: var(--normal-around) var(--around) fill / var(--around-width) stretch; }
+.rf-states:hover::after { border-image-source: var(--hover-around); }
+.rf-states:active::after { border-image-source: var(--pressed-around); }
+
+.rf-text { display: flex; align-items: center; white-space: nowrap; font: 12px "Segoe UI", sans-serif; }
+.rf-text span { overflow: hidden; text-overflow: ellipsis; }
+
+.rf-fill { position: absolute; inset: 0; background: var(--normal) 0 0 / 100% 100%; }
+
+.rf-fader { overflow: visible; }
+.rf-groove { position: absolute; inset: 0; }
+.rf-thumb { position: absolute; background: var(--normal); }
+
+.rf-levels { position: absolute; inset: 0; display: flex; }
+.rf-clip { position: absolute; background: var(--normal) 0 0 / 100% 100%; }
+.rf-channel { position: relative; flex: 1; background: var(--normal) 0 0 / 100% 100%; }
+.rf-channel::after { content: ""; position: absolute; inset: 0; background: var(--lit) 0 0 / 100% 100%; }
+.armed > .rf-channel { background-image: var(--armed); }
+.armed > .rf-channel::after { background-image: var(--armed-lit); }
+.rf-levels.along { padding-top: var(--clip); }
+.rf-levels.along > .rf-clip { inset: 0 0 auto; height: var(--clip); }
+.rf-levels.along > .rf-channel::after { clip-path: inset(var(--quiet) 0 0 0); }
+.rf-levels.across { flex-direction: column; padding-right: var(--clip); }
+.rf-levels.across > .rf-clip { inset: 0 0 0 auto; width: var(--clip); }
+.rf-levels.across > .rf-channel::after { clip-path: inset(0 var(--quiet) 0 0); }
+
+.rf-row { display: flex; align-items: center; padding: 0 6px; white-space: nowrap; font-family: "Segoe UI", sans-serif; }
+
+.rf-area { display: grid; place-items: center; outline: 1px dashed #ffffff2e; outline-offset: -1px; color: #ffffff73; }
+.rf-area span { font: 10px "Segoe UI", sans-serif; text-align: center; }

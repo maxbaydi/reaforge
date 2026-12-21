@@ -1,0 +1,272 @@
+//! Состав панели: группы, добавление, удаление, слои, макеты, копии.
+
+mod common;
+
+use std::collections::BTreeMap;
+
+use catalog::{Panel, Property};
+use common::*;
+use editing::{Areas, Layer, New, View};
+use preview::Board;
+use project::{Design, Flow, Project, Scale, Value};
+use walter::Area;
+
+fn number(design: &Design, id: &str, property: Property) -> Option<Value> {
+    let element = design.elements.iter().find(|element| element.id == id)?;
+    element.style.props.get(&property).copied()
+}
+
+#[test]
+fn grouping_keeps_places_and_order() {
+    let mut project = project();
+    let view = view(72.0);
+    let before = areas(&project, &view);
+    let mut group = String::new();
+    edit(&mut project, |design| {
+        group = editing::group(design, &ids(&["fx", "mute", "solo"]), &before, Flow::Row).unwrap();
+    });
+    assert_eq!(project.problems(), []);
+    let design = &project.panels[&Panel::Track];
+    let row = design
+        .groups
+        .iter()
+        .find(|known| known.id == group)
+        .unwrap();
+    assert_eq!(row.items, ["mute", "solo", "fx"]);
+    assert_eq!(place(&project, &view, "mute")[..2], [200.0, 4.0]);
+    assert_eq!(place(&project, &view, "solo")[0], 224.0);
+
+    let grouped = areas(&project, &view);
+    edit(&mut project, |design| {
+        editing::ungroup(design, &group, &grouped, &view)
+    });
+    for id in ["mute", "solo", "fx"] {
+        assert_eq!(areas(&project, &view).get(id), grouped.get(id), "{id}");
+    }
+    assert_eq!(project.panels[&Panel::Track].groups.len(), 1);
+}
+
+#[test]
+fn item_can_join_leave_and_change_its_place_in_a_group() {
+    let mut project = project();
+    let view = view(72.0);
+    let before = areas(&project, &view);
+    let design = |project: &Project| project.panels[&Panel::Track].clone();
+    // Точка между записью и громкостью.
+    let spot = editing::drop_spot(&design(&project), &before, (119.0, 50.0), &ids(&["mute"]));
+    assert_eq!(spot, Some(("Ряд".to_owned(), 2)));
+    assert_eq!(
+        editing::drop_spot(&design(&project), &before, (250.0, 50.0), &ids(&["mute"])),
+        None
+    );
+    edit(&mut project, |design| {
+        editing::put(design, "mute", "Ряд", 2)
+    });
+    assert_eq!(
+        design(&project).groups[0].items,
+        ["label", "recarm", "mute", "volume"]
+    );
+    edit(&mut project, |design| {
+        editing::put(design, "mute", "Ряд", 0)
+    });
+    assert_eq!(
+        design(&project).groups[0].items,
+        ["mute", "label", "recarm", "volume"]
+    );
+    assert_eq!(
+        place(&project, &view, "mute")[..2],
+        [0.0, 40.0],
+        "своё место уступило группе"
+    );
+    let place_before = areas(&project, &view).get("mute").unwrap();
+    edit(&mut project, |design| {
+        editing::take_out(design, "mute", place_before, &view)
+    });
+    assert_eq!(areas(&project, &view).get("mute"), Some(place_before));
+    assert_eq!(
+        design(&project).groups[0].items,
+        ["label", "recarm", "volume"]
+    );
+}
+
+#[test]
+fn new_elements_appear_on_top_where_they_were_dropped() {
+    let mut project = project();
+    let view = view(72.0);
+    let known = |project: &Project| -> Vec<&'static str> {
+        let design = &project.panels[&Panel::Track];
+        editing::available(design, Panel::Track)
+            .map(|element| element.id)
+            .collect()
+    };
+    assert!(known(&project).contains(&"pan") && !known(&project).contains(&"mute"));
+    let mut own = Vec::new();
+    edit(&mut project, |design| {
+        editing::add(design, Panel::Track, New::Known("pan"), Some((100.0, 20.0)));
+        own = vec![
+            editing::add(design, Panel::Track, New::Text, None),
+            editing::add(design, Panel::Track, New::Text, None),
+            editing::add(design, Panel::Track, New::Button, None),
+        ];
+    });
+    assert_eq!(own, ["custom.text1", "custom.text2", "custom.button1"]);
+    assert_eq!(project.problems(), []);
+    assert!(!known(&project).contains(&"pan"));
+    let [x, y, width, height] = place(&project, &view, "pan");
+    assert_eq!((x + width / 2.0, y + height / 2.0), (100.0, 20.0));
+    // Фон ложится под всё, что уже есть.
+    let mut fill = String::new();
+    edit(&mut project, |design| {
+        fill = editing::add(design, Panel::Track, New::Fill, None)
+    });
+    assert_eq!(
+        project.panels[&Panel::Track].elements.last().unwrap().id,
+        fill
+    );
+    assert_eq!(place(&project, &view, &fill), [0.0, 0.0, 300.0, 72.0]);
+}
+
+#[test]
+fn removal_cleans_up_after_itself() {
+    let mut project = project();
+    edit(&mut project, |design| {
+        editing::remove(design, &ids(&["recarm"]))
+    });
+    assert_eq!(
+        project.panels[&Panel::Track].groups[0].items,
+        ["label", "volume"]
+    );
+    edit(&mut project, |design| {
+        editing::remove(design, &ids(&["Ряд", "mute"]))
+    });
+    let design = &project.panels[&Panel::Track];
+    let left: Vec<&str> = design
+        .elements
+        .iter()
+        .map(|element| element.id.as_str())
+        .collect();
+    assert_eq!((left, design.groups.len()), (vec!["solo", "fx"], 0));
+    assert_eq!(project.problems(), []);
+}
+
+#[test]
+fn layers_and_layouts() {
+    let mut project = project();
+    let order = |project: &Project| -> Vec<String> {
+        let elements = project.panels[&Panel::Track].elements.iter();
+        elements.map(|element| element.id.clone()).collect()
+    };
+    edit(&mut project, |design| {
+        editing::raise(design, "fx", Layer::Up)
+    });
+    assert_eq!(order(&project)[..3], ["mute", "fx", "solo"]);
+    edit(&mut project, |design| {
+        editing::raise(design, "fx", Layer::Bottom)
+    });
+    assert_eq!(order(&project).last().unwrap(), "fx");
+    edit(&mut project, |design| {
+        editing::write_visible(
+            design,
+            "fx",
+            &View {
+                layout: Some("Узкий".into()),
+                ..view(72.0)
+            },
+            BTreeMap::from([(Property::Visible, Value::Flag(false))]),
+        );
+        editing::rename_layout(design, "Узкий", "Тонкий");
+    });
+    let thin = View {
+        layout: Some("Тонкий".into()),
+        ..view(72.0)
+    };
+    assert_eq!(areas(&project, &thin).get("fx"), None);
+    edit(&mut project, |design| {
+        editing::remove_layout(design, "Тонкий")
+    });
+    let design = &project.panels[&Panel::Track];
+    assert!(
+        design.layouts.is_empty()
+            && design
+                .elements
+                .iter()
+                .all(|e| e.id != "fx" || e.style.rules.is_empty())
+    );
+    assert_eq!(
+        number(design, "fx", Property::X),
+        Some(Value::Number(260.0))
+    );
+}
+
+#[test]
+fn every_element_can_be_added_and_is_ready_to_use() {
+    for panel in Panel::ALL {
+        let mut project = project();
+        let design = project.panels.entry(panel).or_default();
+        design.elements.clear();
+        design.groups.clear();
+        for known in catalog::elements(panel) {
+            editing::add(design, panel, New::Known(known.id), None);
+        }
+        assert_eq!(editing::available(design, panel).count(), 0);
+        assert_eq!(project.problems(), [], "{panel:?}");
+        assert!(Board::new(&project, panel, None, Scale::Normal).is_ok());
+    }
+}
+
+#[test]
+fn own_element_can_be_copied() {
+    let mut project = project();
+    edit(&mut project, |design| {
+        let first = editing::add(design, Panel::Track, New::Button, Some((50.0, 50.0)));
+        assert_eq!(
+            editing::duplicate(design, &first).as_deref(),
+            Some("custom.button2")
+        );
+        assert_eq!(
+            editing::duplicate(design, "mute"),
+            None,
+            "элемент REAPER один"
+        );
+    });
+    let view = view(72.0);
+    let [x, y, ..] = place(&project, &view, "custom.button2");
+    assert_eq!((x, y), (48.0, 48.0));
+}
+
+#[test]
+fn group_can_be_renamed() {
+    let mut project = project();
+    let before = place(&project, &view(72.0), "label");
+    edit(&mut project, |design| {
+        assert!(
+            !editing::rename_group(design, "Ряд", "mute"),
+            "имя элемента занято"
+        );
+        assert!(!editing::rename_group(design, "Ряд", " "));
+        assert!(editing::rename_group(design, "Ряд", " Шапка "));
+        assert_eq!(editing::parent(design, "label").unwrap().id, "Шапка");
+    });
+    assert_eq!(place(&project, &view(72.0), "label"), before);
+}
+
+#[test]
+fn renamed_group_stays_in_its_parent() {
+    let mut project = project();
+    edit(&mut project, |design| {
+        let places = [("Ряд", 0.0), ("fx", 60.0)].map(|(id, top)| {
+            let area = Area {
+                left: 0.0,
+                top,
+                right: 20.0,
+                bottom: top + 20.0,
+            };
+            (id.to_owned(), area)
+        });
+        let areas = Areas::new(&Design::default(), places);
+        let outer = editing::group(design, &ids(&["Ряд", "fx"]), &areas, Flow::Column).unwrap();
+        assert!(editing::rename_group(design, "Ряд", "Шапка"));
+        assert_eq!(editing::parent(design, "Шапка").unwrap().id, outer);
+    });
+    assert_eq!(project.problems(), []);
+}

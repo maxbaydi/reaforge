@@ -57,7 +57,6 @@ impl Diagnostic {
 pub(crate) enum Statement {
     Set(NameId, Expr),
     Clear(Vec<NameId>),
-    Front(Vec<NameId>),
     Layout(LayoutBlock),
 }
 

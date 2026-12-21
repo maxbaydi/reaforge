@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "tools/*"]
+members = ["apps/*", "crates/*", "tools/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,15 +10,35 @@ license = "GPL-3.0-or-later"
 publish = false
 
 [workspace.dependencies]
+art = { path = "crates/art" }
 bridge = { path = "crates/bridge" }
+bundle = { path = "crates/bundle" }
+catalog = { path = "crates/catalog" }
+compiler = { path = "crates/compiler" }
+editing = { path = "crates/editing" }
+icon = { path = "crates/icon" }
+library = { path = "crates/library" }
+preview = { path = "crates/preview" }
+project = { path = "crates/project" }
 theme-io = { path = "crates/theme-io" }
 walter = { path = "crates/walter" }
+base64 = "0.22.1"
+dioxus = { version = "0.7.10", default-features = false }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.149"
+zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# Готовая программа: один небольшой файл без отладочных сведений.
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true
 
 [profile.dev]
 opt-level = 1

@@ -25,10 +25,6 @@ impl Names {
         self.ids.get(name).copied()
     }
 
-    pub fn text(&self, id: NameId) -> &str {
-        &self.list[id as usize]
-    }
-
     pub fn len(&self) -> usize {
         self.list.len()
     }

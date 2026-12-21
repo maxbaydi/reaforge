@@ -12,8 +12,6 @@ use crate::{Coords, SLOTS};
 pub struct Output {
     names: Arc<Names>,
     values: Vec<Option<Coords>>,
-    order: Vec<NameId>,
-    fronts: Vec<NameId>,
 }
 
 impl Output {
@@ -21,26 +19,12 @@ impl Output {
     pub fn get(&self, name: &str) -> Option<Coords> {
         self.values[self.names.find(name)? as usize]
     }
-
-    /// Имена в порядке первого задания. Заданное раньше REAPER рисует выше.
-    pub fn assigned(&self) -> impl Iterator<Item = &str> {
-        self.order
-            .iter()
-            .filter(|id| self.values[**id as usize].is_some())
-            .map(|id| self.names.text(*id))
-    }
-
-    /// Элементы, поднятые наверх командой `front`, в порядке подъёма.
-    pub fn fronts(&self) -> impl Iterator<Item = &str> {
-        self.fronts.iter().map(|id| self.names.text(*id))
-    }
 }
 
 pub(crate) struct Evaluator<'a> {
     /// Чем читаются имена, которые программа не задавала: окружение и параметры.
     outer: Vec<f32>,
     selected: Option<&'a str>,
-    seen: Vec<bool>,
     output: Output,
 }
 
@@ -50,12 +34,9 @@ impl<'a> Evaluator<'a> {
         Self {
             outer,
             selected,
-            seen: vec![false; count],
             output: Output {
                 names,
                 values: vec![None; count],
-                order: Vec::new(),
-                fronts: Vec::new(),
             },
         }
     }
@@ -69,19 +50,13 @@ impl<'a> Evaluator<'a> {
         for statement in &block.statements {
             match statement {
                 Statement::Set(target, expr) => {
-                    let value = self.expr(expr);
-                    let index = *target as usize;
-                    self.output.values[index] = Some(value);
-                    if !std::mem::replace(&mut self.seen[index], true) {
-                        self.output.order.push(*target);
-                    }
+                    self.output.values[*target as usize] = Some(self.expr(expr));
                 }
                 Statement::Clear(targets) => {
                     for target in targets {
                         self.output.values[*target as usize] = None;
                     }
                 }
-                Statement::Front(targets) => self.output.fronts.extend_from_slice(targets),
                 // Вложенный макет наследует родителя, поэтому выполняется весь
                 // путь до выбранного.
                 Statement::Layout(inner) => {

@@ -1,15 +1,26 @@
 //! Шрифты темы. REAPER хранит их структурой Windows `LOGFONTA`, записанной
 //! шестнадцатеричными цифрами, с контрольным байтом в конце — на всех системах.
 
+use serde::{Deserialize, Serialize};
+
+/// Насыщенность обычного начертания.
+const REGULAR: u16 = 400;
+
 /// Шрифт элементов темы.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Font {
     pub face: String,
     /// Высота букв в пикселях.
     pub size: u16,
     /// Насыщенность: 400 обычный, 500 средний, 700 жирный.
+    #[serde(default = "regular")]
     pub weight: u16,
+    #[serde(default)]
     pub italic: bool,
+}
+
+fn regular() -> u16 {
+    REGULAR
 }
 
 /// Место, где тема использует шрифт.
@@ -20,7 +31,8 @@ pub enum FontSlot {
     Timeline,
     MediaItem,
     Transport,
-    /// Шрифты WALTER: `*.font` ссылается на них номером от 1.
+    /// Шрифты WALTER: `*.font` ссылается на них номером от 1, а ключи в файле
+    /// REAPER считает от нуля. Проверено на REAPER 7.84.
     User(u8),
 }
 
@@ -32,7 +44,7 @@ impl FontSlot {
             Self::Timeline => "tl_font".into(),
             Self::MediaItem => "mi_font".into(),
             Self::Transport => "trans_font".into(),
-            Self::User(index) => format!("user_font{index}"),
+            Self::User(number) => format!("user_font{}", number.saturating_sub(1)),
         }
     }
 }

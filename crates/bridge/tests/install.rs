@@ -24,7 +24,9 @@ fn writes_color_file_and_image_folder() {
     let done = install(&theme("Моя тема", &files), root.path()).unwrap();
     assert_eq!(done.path, root.path().join("Моя тема.ReaperTheme"));
     assert_eq!(read(root.path(), "Моя тема.ReaperTheme"), "[color theme]\n");
-    assert_eq!(read(root.path(), "Моя тема/150/tcp_bg.png"), "p");
+    // Папку с русским именем REAPER не находит, поэтому у неё имя латинское.
+    let folder = theme_io::image_folder("Моя тема");
+    assert_eq!(read(root.path(), &format!("{folder}/150/tcp_bg.png")), "p");
     assert_eq!((done.written, done.removed), (3, 0));
 }
 

@@ -1,6 +1,6 @@
 //! Файл цветов и шрифтов `.ReaperTheme`.
 
-use theme_io::{Color, ColorFile, Drawmode, Font, FontSlot};
+use theme_io::{Color, ColorFile, Drawmode, Font, FontSlot, image_folder};
 
 #[test]
 fn file_has_both_sections_in_order() {
@@ -11,6 +11,21 @@ fn file_has_both_sections_in_order() {
         file.to_text(),
         "[color theme]\ncol_main_bg2=3153936\ncol_nodarkmodemiscwnd=1\n\
          [REAPER]\nui_img=My Theme\n"
+    );
+}
+
+#[test]
+fn image_folder_is_readable_by_reaper_in_any_code_page() {
+    assert_eq!(image_folder("My Theme 1.5"), "My Theme 1.5");
+    let folders = ["Новая тема", "Новая тема 2", "Größe"].map(image_folder);
+    assert!(folders.iter().all(|name| name.is_ascii()), "{folders:?}");
+    assert!(folders[0] != folders[1] && folders[1] != folders[2]);
+    // Имя не меняется от запуска к запуску: по нему тема узнаёт свою папку.
+    assert_eq!(folders[0], image_folder("Новая тема"));
+    let text = ColorFile::new("Новая тема").to_text();
+    assert!(
+        text.ends_with(&format!("ui_img={}\n", folders[0])),
+        "{text}"
     );
 }
 
@@ -69,7 +84,8 @@ fn font_goes_to_its_slot() {
     file.set_font(FontSlot::User(3), font.clone());
     file.set_font(FontSlot::Transport, font.clone());
     let text = file.to_text();
-    assert!(text.contains(&format!("\nuser_font3={}\n", font.encode())));
+    // Номер 3 в раскладке REAPER ищет под ключом `user_font2`.
+    assert!(text.contains(&format!("\nuser_font2={}\n", font.encode())));
     assert!(text.contains("\ntrans_font="));
 }
 

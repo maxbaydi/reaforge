@@ -9,7 +9,9 @@ publish.workspace = true
 
 [dependencies]
 sysinfo = { version = "0.38.4", default-features = false, features = ["system"] }
+theme-io = { workspace = true }
 thiserror = "2.0.21"
+zip = { workspace = true }
 
 [lints]
 workspace = true

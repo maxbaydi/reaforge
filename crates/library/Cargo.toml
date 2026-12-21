@@ -1,0 +1,23 @@
+[package]
+name = "library"
+description = "Заготовки для серии тем: палитры, виды и наборы иконок"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+project = { workspace = true }
+theme-io = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = "2.0.21"
+ureq = { version = "3.6.0", default-features = false, features = ["gzip", "native-tls", "win-system-proxy"] }
+
+[dev-dependencies]
+art = { workspace = true }
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

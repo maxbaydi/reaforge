@@ -66,13 +66,6 @@ impl Builder {
             "set" => self.set(line.number, args),
             // Значений темы по умолчанию здесь нет, поэтому сброс — это очистка.
             "clear" | "reset" => self.clear(args),
-            "front" => {
-                let targets = args
-                    .iter()
-                    .map(|token| self.names.intern(&token.text))
-                    .collect();
-                self.push(Statement::Front(targets));
-            }
             "custom" => self.custom(args),
             "layout" => self.open_layout(line.number, args),
             "endlayout" if self.open.is_empty() => {
@@ -82,7 +75,8 @@ impl Builder {
             "define_parameter" => self.program.params.extend(parameter(args)),
             "layout_dpi_translate" => self.program.layout_scales.extend(layout_scale(args)),
             "misc_dpi_translate" => self.program.image_scales.extend(image_scale(args)),
-            "" => {}
+            // `front` меняет только порядок слоёв: на координаты он не влияет.
+            "" | "front" => {}
             _ if self.open.is_empty() => {
                 let values = args.iter().map(|token| token.text.clone()).collect();
                 self.program.globals.entry(command).or_insert(values);
