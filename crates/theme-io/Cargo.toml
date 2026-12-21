@@ -1,0 +1,15 @@
+[package]
+name = "theme-io"
+description = "Файлы темы REAPER: цвета, шрифты, служебные линии картинок"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+thiserror = "2.0.21"
+
+[lints]
+workspace = true

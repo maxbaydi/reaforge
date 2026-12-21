@@ -1,0 +1,17 @@
+[package]
+name = "oracle"
+description = "Сверка вычислителя WALTER с настоящим REAPER по снимкам окна"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bridge = { workspace = true }
+theme-io = { workspace = true }
+walter = { workspace = true }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+
+[lints]
+workspace = true

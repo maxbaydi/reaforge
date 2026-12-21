@@ -1,0 +1,21 @@
+[package]
+name = "bridge"
+description = "Установка темы в REAPER и применение в открытой программе"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sysinfo = { version = "0.38.4", default-features = false, features = ["system"] }
+thiserror = "2.0.21"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[target."cfg(windows)".dependencies]
+winsafe = { version = "0.0.29", features = ["user"] }
