@@ -161,6 +161,29 @@ pub fn apply(project: &Project, error: &ApplyError) -> String {
     }
 }
 
+/// Сколько имён файлов показать в сообщении.
+const LISTED: usize = 4;
+
+/// Чем кончилась замена набора иконок.
+pub fn icons_replaced(count: usize, unused: &[String], failures: &[String]) -> String {
+    let done = match count {
+        0 => t("Ни одна иконка не подошла", "No icon has been replaced").to_owned(),
+        _ => format!("{}: {count}", t("Заменено иконок", "Icons replaced")),
+    };
+    let mut parts = vec![done];
+    if !unused.is_empty() {
+        let mut names = unused[..unused.len().min(LISTED)].join(", ");
+        if unused.len() > LISTED {
+            let more = t("и ещё", "and more:");
+            names = format!("{names} {more} {}", unused.len() - LISTED);
+        }
+        let title = t("Не нашли свою кнопку", "Without a button of their own");
+        parts.push(format!("{title}: {names}"));
+    }
+    parts.extend(failures.iter().take(LISTED).cloned());
+    parts.join(". ")
+}
+
 pub fn icons(error: &IconError) -> String {
     match error {
         IconError::Offline(reason) => format!(

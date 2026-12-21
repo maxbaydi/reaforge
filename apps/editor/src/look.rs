@@ -1,112 +1,149 @@
 //! Вкладка «Вид»: чем нарисованы выбранный элемент или кнопка окна.
 
 use art::Slot;
-use catalog::{Format, Window};
+use catalog::{Format, Property, Window};
 use dioxus::prelude::*;
 use preview::Thumb;
 use project::{Drawing, Picture, Project, suits};
 
 use crate::editor::editor;
-use crate::fields::{PaintField, SelectField, Source};
+use crate::fields::{SelectField, Source};
 use crate::files;
 use crate::glyph::GlyphField;
 use crate::icon::{self, IconButton};
+use crate::inspector::kind;
+use crate::more::More;
+use crate::paint::PaintField;
+use crate::property::{PropertyRow, Shown};
 use crate::signs;
-use crate::skins::{SkinList, SkinSection};
+use crate::skins::{SkinBasics, SkinDetails, SkinList};
 use crate::stage::Page;
+use crate::subject::Subject;
+use crate::swap::Goal;
 use crate::text::t;
+use crate::tools::Tools;
 
 #[component]
 pub fn Look() -> Element {
     let editor = editor();
     let open: Signal<Option<String>> = use_signal(|| None);
-    let gallery = editor.gallery.read();
-    let Ok(gallery) = gallery.as_ref() else {
-        return rsx! {};
-    };
+    let subject = Subject::new(&editor);
     let page = editor.stage.read().page;
-    let picture = editor.picture.read().clone();
-    let selection = editor.selection.read();
-    let is_own = |slot: &&Slot| match page {
-        Page::Buttons => picture.as_ref() == Some(&slot.image),
-        // Без выделения показан фон самой панели.
-        _ if selection.is_empty() => slot.element.is_empty(),
-        _ => selection.contains(&slot.element),
-    };
-    let slots: Vec<Slot> = gallery.slots().iter().filter(is_own).cloned().collect();
-    if slots.is_empty() {
-        return match page {
-            Page::Buttons => rsx! {
-                WindowSkins {}
+    if page == Page::Buttons && subject.goal.is_none() {
+        return rsx! {
+            WindowSkins {}
+            More {
                 SkinList { open }
-            },
-            _ => rsx! {
-                p { class: "hint",
-                    {t(
-                        "Картинок у этого элемента нет: его рисует REAPER. Цвета и шрифт — во вкладке «Свойства».",
-                        "REAPER draws this element without images. Its colors and font are on the “Properties” tab.",
-                    )}
-                }
-            },
+            }
         };
     }
-    let title = match (page, picture.as_ref()) {
-        (Page::Buttons, Some(name)) => signs::window_image(name),
-        _ if selection.is_empty() => t("Фон панели", "Panel background").to_owned(),
-        _ => t("Картинки", "Images").to_owned(),
+    let icons = subject.icons(&editor);
+    let glyph = {
+        let document = editor.document.read();
+        let pictures = pictures(document.project(), &icons);
+        shared(&pictures, |picture| picture.glyph.clone())
     };
-    // Выбрано одно состояние — правки касаются только его.
-    let chosen: Vec<Slot> = match &picture {
-        Some(name) => slots
-            .iter()
-            .filter(|slot| slot.image == *name)
-            .cloned()
-            .collect(),
-        None => slots.clone(),
-    };
-    let chosen = if chosen.is_empty() {
-        slots.clone()
-    } else {
-        chosen
-    };
-    let kinds = kinds(&chosen);
-    let is_frame = page == Page::Panel && selection.is_empty();
+    let kinds = subject.kinds(&editor);
+    let Subject {
+        goal,
+        title,
+        slots,
+        chosen,
+        ..
+    } = subject;
+    let selected = editor.selection.read();
+    let is_frame = page == Page::Panel && selected.is_empty();
+    // Открыт один вид: либо фона панели, либо выбранный в списке.
+    let has_looks = !is_frame || open.read().is_none();
     rsx! {
-        section {
-            h2 { "{title}" }
+        h1 { class: "subject", "{title}" }
+        // Несколько элементов вместе чаще всего выравнивают и собирают.
+        if page == Page::Panel && selected.len() > 1 {
+            Tools { ids: selected.clone() }
+        }
+        if !icons.is_empty() {
+            GlyphField { images: icons, value: glyph }
+        }
+        if has_looks {
+            for (format , images) in kinds.clone() {
+                SkinBasics { key: "{format:?}", format, images }
+            }
+        }
+        if let Some(Goal::Element(_, id)) = goal {
+            Basics { id, has_look: !chosen.is_empty() }
+        }
+        More {
             if slots.len() > 1 {
                 States { slots }
             }
-            Pictures { key: "{chosen[0].image}", slots: chosen }
-        }
-        // Открыт один вид: либо фона панели, либо выбранный в списке.
-        if !is_frame || open.read().is_none() {
-            for (format , images) in kinds {
-                SkinSection { key: "{format:?}", format, images }
+            if let Some(first) = chosen.first() {
+                Pictures { key: "{first.image}", slots: chosen.clone() }
             }
-        }
-        if is_frame {
-            SkinList { open }
+            if has_looks {
+                for (format , images) in kinds {
+                    SkinDetails { key: "{format:?}", format, images }
+                }
+            }
+            if is_frame {
+                SkinList { open }
+            }
         }
     }
 }
 
-/// Картинки по родам видов: у фейдера это жёлоб и движок, а ручка — отдельно.
-fn kinds(slots: &[Slot]) -> Vec<(Format, Vec<String>)> {
-    let project = editor().document.read().project().clone();
-    let mut kinds: Vec<(Format, Vec<String>)> = Vec::new();
-    for slot in slots {
-        let skins = &project.art.skins;
-        let known = kinds.iter_mut().find(|(format, _)| {
-            let mut skins = skins.iter();
-            skins.any(|skin| suits(&skin.shape, *format) && suits(&skin.shape, slot.format))
-        });
-        match known {
-            Some((_, images)) => images.push(slot.image.clone()),
-            None => kinds.push((slot.format, vec![slot.image.clone()])),
+/// Свойства, за которыми приходят чаще всего.
+const BASICS: [Property; 9] = [
+    Property::Color,
+    Property::Background,
+    Property::Font,
+    Property::MarginLeft,
+    Property::MarginRight,
+    Property::RowHeight,
+    Property::Gap,
+    Property::Width,
+    Property::Height,
+];
+
+/// Цвет, шрифт и размер элемента рядом с его видом.
+#[component]
+pub fn Basics(
+    id: String,
+    has_look: bool,
+    /// Это свойство уже показано рядом.
+    except: Option<Property>,
+) -> Element {
+    let editor = editor();
+    let (panel, design) = (editor.panel(), editor.design());
+    let Some(style) = editing::style(&design, &id) else {
+        return rsx! {};
+    };
+    let view = editor.view.read();
+    let rule = (editor.rule)().filter(|rule| *rule < style.rules.len());
+    let kind = kind(&design, panel, &id);
+    let images = editor.document.read().project().art.images.clone();
+    // Свою картинку фона цвет под ней только испортил бы.
+    let slots = editor.slots.read();
+    let mut own = slots.iter().filter(|slot| slot.element == id);
+    let is_covered = has_look && own.any(|slot| images.contains_key(&slot.image));
+    let shown = BASICS
+        .into_iter()
+        .filter(|property| kind.accepts(*property));
+    let shown = shown.filter(|property| *property != Property::Background || !is_covered);
+    let shown = shown.filter(|property| except != Some(*property));
+    rsx! {
+        div { class: "basics",
+            for property in shown {
+                PropertyRow {
+                    key: "{property:?}",
+                    id: id.clone(),
+                    property,
+                    is_inside: editing::parent(&design, &id).is_some(),
+                    is_track: panel.is_track(),
+                    shown: Shown::new(style, &view, rule, property),
+                }
+            }
         }
     }
-    kinds
 }
 
 /// Состояния элемента: все сразу или одно.
@@ -209,12 +246,6 @@ fn Pictures(slots: Vec<Slot>) -> Element {
         if options.len() > 1 {
             SelectField { name: t("Вид", "Look"), options, chosen, onchange: set_skin }
         }
-        if is_button {
-            GlyphField {
-                images: images.clone(),
-                value: shared(&pictures, |picture| picture.glyph.clone()),
-            }
-        }
         if has_face {
             Tint {
                 name: t("Свой цвет фона", "Own background"),
@@ -225,7 +256,7 @@ fn Pictures(slots: Vec<Slot>) -> Element {
         }
         if is_button {
             Tint {
-                name: t("Свой цвет знака", "Own sign color"),
+                name: t("Свой цвет иконки", "Own icon color"),
                 images: images.clone(),
                 value: shared(&pictures, |picture| picture.ink).flatten(),
                 part: Part::Ink,
@@ -313,22 +344,15 @@ impl Shot {
     }
 
     fn set(self, picture: &mut Picture, file: Option<String>) {
-        let Some(drawing) = picture.file.as_mut() else {
-            if let (Self::Normal, Some(normal)) = (self, file) {
-                picture.file = Some(Drawing {
-                    normal,
-                    ..Drawing::default()
-                });
-            }
-            return;
-        };
-        match (self, file) {
-            (Self::Normal, Some(file)) => drawing.normal = file,
+        let drawing = picture.file.as_mut();
+        match (self, file, drawing) {
+            (Self::Normal, Some(file), _) => picture.draw(file),
             // Без основного рисунка остальные кадры ни к чему не относятся.
-            (Self::Normal, None) => picture.file = None,
-            (Self::Hover, file) => drawing.hover = file,
-            (Self::Pressed, file) => drawing.pressed = file,
-            (Self::Pointer, file) => drawing.pointer = file,
+            (Self::Normal, None, _) => picture.file = None,
+            (_, _, None) => {}
+            (Self::Hover, file, Some(drawing)) => drawing.hover = file,
+            (Self::Pressed, file, Some(drawing)) => drawing.pressed = file,
+            (Self::Pointer, file, Some(drawing)) => drawing.pointer = file,
         }
     }
 }
@@ -365,7 +389,7 @@ fn DrawingField(image: String, shot: Shot, file: Option<String>) -> Element {
         move |_| {
             let images = images.clone();
             async move {
-                let Some((name, file)) = files::pick_picture(editor).await else {
+                let Some((name, file)) = files::pick_picture(editor, false).await else {
                     return;
                 };
                 editor.change(|project| {
@@ -445,8 +469,8 @@ fn WindowSkins() -> Element {
             }
             p { class: "hint",
                 {t(
-                    "Нажмите кнопку на холсте, чтобы поменять её знак, цвет или рисунок.",
-                    "Click a button on the canvas to change its sign, color or picture.",
+                    "Нажмите кнопку на холсте, чтобы поменять её иконку, цвет или рисунок.",
+                    "Click a button on the canvas to change its icon, color or picture.",
                 )}
             }
         }

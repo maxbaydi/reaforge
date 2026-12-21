@@ -9,7 +9,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-use catalog::{Format, Panel, SCROLLBAR, Window, window_images};
+use catalog::{Format, ITEM_IMAGES, Panel, SCROLLBAR, Window, window_images};
 
 use crate::names::named;
 use crate::{File, Paint, Project, Skin, SkinKind};
@@ -110,10 +110,12 @@ impl Project {
         });
         let windows = window_images().map(|image| (image.name.to_owned(), Format::Button));
         let scrollbar = (SCROLLBAR.to_owned(), Format::Scrollbar);
+        let items = ITEM_IMAGES.map(|(_, name)| (name.to_owned(), Format::Item));
         known
             .chain(custom)
             .chain(windows)
             .chain([scrollbar])
+            .chain(items)
             .collect()
     }
 }
@@ -136,6 +138,11 @@ pub struct Picture {
 }
 
 impl Picture {
+    /// Рисует картинку файлом. Остальные кадры прежнего рисунка остаются.
+    pub fn draw(&mut self, normal: String) {
+        self.file.get_or_insert_default().normal = normal;
+    }
+
     /// Рисунки из [`Art::files`], которые нужны этой картинке.
     pub fn files(&self) -> impl Iterator<Item = &str> {
         let glyph = match &self.glyph {

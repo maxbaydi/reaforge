@@ -7,6 +7,8 @@ use project::{Parameter, Scale};
 use crate::editor::editor;
 use crate::fields::{Choice, SliderField};
 use crate::icon::{self, IconButton};
+use crate::input::{Input, Kind};
+use crate::more::More;
 use crate::names;
 use crate::stage::{Page, ZOOMS, used_flags, used_parameters};
 use crate::text::t;
@@ -20,27 +22,33 @@ pub fn Show() -> Element {
             PanelState {}
         }
         section {
-            h2 { {t("Масштаб экрана", "Display scale")} }
-            div { class: "choices",
-                for scale in Scale::ALL {
-                    Choice {
-                        key: "{scale.percent()}",
-                        name: "{scale.percent()} %",
-                        chosen: current.scale == scale,
-                        onclick: move |_| stage.write().scale = scale,
-                    }
-                }
-            }
-        }
-        section {
             h2 { {t("Увеличение", "Zoom")} }
             div { class: "choices",
                 for zoom in ZOOMS {
                     Choice {
                         key: "{zoom}",
                         name: "×{zoom}",
-                        chosen: current.zoom == zoom,
-                        onclick: move |_| stage.write().zoom = zoom,
+                        chosen: current.zoom() == zoom,
+                        onclick: move |_| stage.write().set_zoom(zoom),
+                    }
+                }
+            }
+        }
+        More {
+            if current.page == Page::Panel {
+                Layouts {}
+                Parameters {}
+            }
+            section {
+                h2 { {t("Масштаб экрана", "Display scale")} }
+                div { class: "choices",
+                    for scale in Scale::ALL {
+                        Choice {
+                            key: "{scale.percent()}",
+                            name: "{scale.percent()} %",
+                            chosen: current.scale == scale,
+                            onclick: move |_| stage.write().scale = scale,
+                        }
                     }
                 }
             }
@@ -55,20 +63,20 @@ fn PanelState() -> Element {
     let mut stage = editor.stage;
     let panel = use_memo(move || stage.read().panel);
     let flags = use_memo(move || used_flags(editor.document.read().project(), panel()));
-    let parameters = use_memo(move || used_parameters(editor.document.read().project(), panel()));
     let current = stage.read();
-    let (state, limits) = (current.state(), current.limits());
+    let (state, limits) = (current.settings(), current.limits());
+    let size = (state.width, state.height);
 
     rsx! {
         section {
             h2 { {t("Размер панели", "Panel size")} }
-            if let Some((min, max)) = limits.width {
+            if let Some((min, max)) = limits.width.filter(|_| !current.is_fluid()) {
                 SliderField {
                     name: t("Ширина", "Width"),
                     value: state.width,
                     min,
                     max,
-                    onchange: move |width| stage.write().state_mut().width = width,
+                    onchange: move |width| stage.write().resize(width, size.1),
                 }
             }
             SliderField {
@@ -76,10 +84,9 @@ fn PanelState() -> Element {
                 value: state.height,
                 min: limits.height.0,
                 max: limits.height.1,
-                onchange: move |height| stage.write().state_mut().height = height,
+                onchange: move |height| stage.write().resize(size.0, height),
             }
         }
-        Layouts {}
         section {
             h2 { {t("Состояние", "State")} }
             div { class: "choices",
@@ -104,11 +111,12 @@ fn PanelState() -> Element {
             if state.flags.contains(&Flag::Colored) {
                 label { class: "row",
                     {t("Цвет трека", "Track color")}
-                    input {
-                        r#type: "color",
+                    Input {
+                        kind: Kind::Color,
+                        name: t("Цвет трека", "Track color"),
                         value: "{state.track_color}",
-                        oninput: move |event| {
-                            if let Ok(color) = event.value().parse() {
+                        oninput: move |text: String| {
+                            if let Ok(color) = text.parse() {
                                 stage.write().state_mut().track_color = color;
                             }
                         },
@@ -116,12 +124,25 @@ fn PanelState() -> Element {
                 }
             }
         }
-        if !parameters.read().is_empty() {
-            section {
-                h2 { {t("Параметры темы", "Theme parameters")} }
-                for parameter in parameters() {
-                    ParameterInput { key: "{parameter.id}", parameter }
-                }
+    }
+}
+
+/// Параметры темы, от которых зависит вид этой панели.
+#[component]
+fn Parameters() -> Element {
+    let editor = editor();
+    let used = use_memo(move || {
+        let panel = editor.stage.read().panel;
+        used_parameters(editor.document.read().project(), panel)
+    });
+    if used.read().is_empty() {
+        return rsx! {};
+    }
+    rsx! {
+        section {
+            h2 { {t("Параметры темы", "Theme parameters")} }
+            for parameter in used() {
+                ParameterInput { key: "{parameter.id}", parameter }
             }
         }
     }
@@ -186,13 +207,12 @@ fn Layouts() -> Element {
                 }
             }
             div { class: "layout-name",
-                input {
-                    r#type: "text",
-                    "aria-label": t("Имя макета", "Layout name"),
+                Input {
+                    name: t("Имя макета", "Layout name"),
                     placeholder: t("Имя макета", "Layout name"),
-                    value: "{typed}",
-                    oninput: move |event| typed.set(event.value()),
-                    onkeydown: move |event| {
+                    value: typed(),
+                    oninput: move |text| typed.set(text),
+                    onkeydown: move |event: KeyboardEvent| {
                         if event.key() == Key::Enter {
                             add_by_key();
                         }
@@ -234,7 +254,7 @@ fn Layouts() -> Element {
 fn ParameterInput(parameter: Parameter) -> Element {
     let mut stage = editor().stage;
     let current = stage.read();
-    let known = current.state().parameters.get(&parameter.id);
+    let known = current.settings().parameters.get(&parameter.id);
     let value = known.copied().unwrap_or(parameter.default);
     let id = parameter.id.clone();
     let mut set = move |value: i32| {
@@ -256,13 +276,14 @@ fn ParameterInput(parameter: Parameter) -> Element {
     rsx! {
         label { class: "row",
             "{parameter.title}"
-            input {
-                r#type: "range",
+            Input {
+                kind: Kind::Range,
+                name: "{parameter.title}",
                 min: "{parameter.min}",
                 max: "{parameter.max}",
                 value: "{value}",
-                oninput: move |event| {
-                    if let Ok(value) = event.parsed() {
+                oninput: move |text: String| {
+                    if let Ok(value) = text.parse() {
                         set(value);
                     }
                 },

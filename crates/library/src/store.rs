@@ -33,6 +33,7 @@ impl Part {
             Self::Skin(Shape::Meter(_)) => "skin-meter",
             Self::Skin(Shape::Row(_)) => "skin-row",
             Self::Skin(Shape::Plate(_)) => "skin-plate",
+            Self::Skin(Shape::Item(_)) => "skin-item",
             Self::Signs(_) => "signs",
         }
     }

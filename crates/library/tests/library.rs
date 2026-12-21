@@ -117,6 +117,7 @@ fn every_builtin_look_can_be_drawn() {
             Shape::Meter(_) => 3,
             Shape::Row(_) => 4,
             Shape::Plate(_) => 5,
+            Shape::Item(_) => 6,
         });
         let sample = art::sample(&shape, &Palette::default());
         assert!(
@@ -125,13 +126,27 @@ fn every_builtin_look_can_be_drawn() {
             item.names.0
         );
     }
-    assert_eq!(kinds.len(), 6, "заготовки есть для всех родов");
+    assert_eq!(kinds.len(), 7, "заготовки есть для всех родов");
     let names: Vec<_> = builtin().into_iter().map(|item| item.names).collect();
     assert!(
         names
             .iter()
             .all(|(russian, english)| !russian.is_empty() && !english.is_empty())
     );
+}
+
+#[test]
+fn builtin_clips_keep_the_wave_inside() {
+    // REAPER рисует волну до самого края клипа: из просвета она бы торчала.
+    let looks = builtin().into_iter().filter_map(|item| match item.part {
+        Part::Skin(Shape::Item(skin)) => Some((item.names.0, skin.gap)),
+        _ => None,
+    });
+    let looks: Vec<_> = looks.collect();
+    assert_eq!(looks.len(), 4);
+    for (name, gap) in looks {
+        assert_eq!(gap, 0.0, "{name}");
+    }
 }
 
 #[test]

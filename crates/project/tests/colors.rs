@@ -144,3 +144,36 @@ fn text_is_readable_on_dark_and_light_palettes() {
         }
     }
 }
+
+#[test]
+fn the_edge_of_the_wave_follows_the_wave_and_the_clip() {
+    // Край сглаживает волну: его цвет всегда между ней и клипом.
+    let mut project = Project::default();
+    let red = Paint::solid(Color::new(0xe0, 0x20, 0x10));
+    project.colors.insert("col_tr1_peaks".to_owned(), red);
+    project.colors.insert("col_tr1_ps2".to_owned(), red);
+    for (edge, wave, clip) in [
+        ("col_peaksedge", "col_tr1_peaks", "col_mi_bg"),
+        ("col_peaksedge2", "col_tr2_peaks", "col_mi_bg2"),
+        ("col_peaksedgesel", "col_tr1_ps2", "col_tr1_itembgsel"),
+        ("col_peaksedgesel2", "col_tr2_ps2", "col_tr2_itembgsel"),
+    ] {
+        let [edge, wave, clip] = [edge, wave, clip].map(|name| color(&project, name));
+        assert_ne!(edge, wave);
+        for (edge, wave, clip) in [
+            (edge.r, wave.r, clip.r),
+            (edge.g, wave.g, clip.g),
+            (edge.b, wave.b, clip.b),
+        ] {
+            let (low, high) = (wave.min(clip), wave.max(clip));
+            assert!(
+                (low..=high).contains(&edge),
+                "{edge} не между {low} и {high}"
+            );
+            assert!(
+                edge.abs_diff(wave) <= edge.abs_diff(clip),
+                "край ближе к волне"
+            );
+        }
+    }
+}

@@ -4,9 +4,14 @@ use catalog::{CUSTOM_PREFIX, Flag, Panel, Property};
 use editing::New;
 use project::{Condition, Design, Flow, Project};
 
-use crate::text::t;
+use crate::text::{LANGUAGE, Language, t};
 
 pub fn panel(panel: Panel) -> &'static str {
+    panel_in(LANGUAGE(), panel)
+}
+
+pub fn panel_in(language: Language, panel: Panel) -> &'static str {
+    let t = |russian, english| language.choose(russian, english);
     match panel {
         Panel::Track => t("Треки", "Tracks"),
         Panel::Mixer => t("Микшер", "Mixer"),
@@ -40,8 +45,13 @@ pub fn flag(flag: Flag) -> &'static str {
 
 /// Название элемента или группы.
 pub fn item(design: &Design, panel: Panel, id: &str) -> String {
+    item_in(LANGUAGE(), design, panel, id)
+}
+
+pub fn item_in(language: Language, design: &Design, panel: Panel, id: &str) -> String {
+    let t = |russian, english| language.choose(russian, english);
     if let Some(group) = design.groups.iter().find(|group| group.id == id) {
-        return group_name(&group.id, group.flow);
+        return group_name(language, &group.id, group.flow);
     }
     let own = design.elements.iter().find(|element| element.id == id);
     if let Some(custom) = own.and_then(|element| element.custom.as_ref()) {
@@ -53,11 +63,12 @@ pub fn item(design: &Design, panel: Panel, id: &str) -> String {
         };
         return format!("{kind} {name}");
     }
-    element(panel, id).to_owned()
+    element_in(language, panel, id).to_owned()
 }
 
 /// Группы, созданные мышью, называются `row1` и `column2`.
-fn group_name(id: &str, flow: Flow) -> String {
+fn group_name(language: Language, id: &str, flow: Flow) -> String {
+    let t = |russian, english| language.choose(russian, english);
     let (prefix, name) = match flow {
         Flow::Row => ("row", t("Ряд", "Row")),
         Flow::Column => ("column", t("Колонка", "Column")),
@@ -80,6 +91,11 @@ pub fn new(panel: Panel, new: New) -> &'static str {
 
 /// Название элемента REAPER.
 pub fn element(panel: Panel, id: &str) -> &'static str {
+    element_in(LANGUAGE(), panel, id)
+}
+
+pub fn element_in(language: Language, panel: Panel, id: &str) -> &'static str {
+    let t = |russian, english| language.choose(russian, english);
     match id {
         "trackidx" => t("Номер трека", "Track number"),
         "label" if panel == Panel::Envelope => t("Название огибающей", "Envelope name"),

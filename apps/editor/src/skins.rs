@@ -4,175 +4,162 @@ use base64::prelude::{BASE64_STANDARD, Engine};
 use catalog::Format;
 use dioxus::prelude::*;
 use library::{Item, Part};
-use project::{Paint, Shape, Skin, suits};
+use project::{ItemSkin, Shape, Skin, suits};
 
 use crate::editor::{Notice, editor};
-use crate::fields::{CheckField, PaintField, SliderField};
-use crate::icon::{self, IconButton};
+use crate::fields::Choice;
+use crate::icon::{self, Icon, IconButton};
+use crate::input::Input;
 use crate::settings;
+use crate::shape::{QuickSettings, Settings, change};
 use crate::text::t;
-
-/// Поле вида: где оно лежит и как его показать.
-#[derive(Clone, Copy)]
-struct Setting {
-    name: &'static str,
-    range: Range,
-    place: fn(&mut Shape) -> Option<Slot<'_>>,
-}
-
-enum Slot<'a> {
-    Number(&'a mut f32),
-    Paint(&'a mut Paint),
-    Flag(&'a mut bool),
-}
-
-/// Пределы ползунка и его шаг. Цветам и флажкам они не нужны.
-type Range = (f32, f32, f32);
-const NONE: Range = (0.0, 0.0, 0.0);
-const PIXELS: Range = (0.0, 20.0, 0.5);
-const THIN: Range = (0.0, 6.0, 0.1);
-const SHARE: Range = (0.0, 1.0, 0.01);
-const TIMES: Range = (0.3, 4.0, 0.1);
-
-macro_rules! settings {
-    ($kind:ident: $($slot:ident $field:ident $range:ident $russian:literal $english:literal,)*) => {
-        vec![$(Setting {
-            name: t($russian, $english),
-            range: $range,
-            place: |shape| match shape {
-                Shape::$kind(skin) => Some(Slot::$slot(&mut skin.$field)),
-                _ => None,
-            },
-        }),*]
-    };
-}
-
-fn settings_of(shape: &Shape) -> Vec<Setting> {
-    match shape {
-        Shape::Button(_) => settings! { Button:
-            Number radius PIXELS "Скругление" "Corner radius",
-            Number inset PIXELS "Отступ от края" "Inset",
-            Paint face NONE "Цвет кнопки" "Face color",
-            Paint ink NONE "Цвет знаков" "Sign colors",
-            Paint border NONE "Рамка" "Border",
-            Number border_width THIN "Толщина рамки" "Border width",
-            Number relief SHARE "Объём" "Relief",
-            Number shadow THIN "Тень" "Shadow",
-            Number glyph_size SHARE "Размер знака" "Sign size",
-            Number stroke THIN "Толщина линий" "Line width",
-            Number hover SHARE "Светлее под указателем" "Hover light",
-            Number press SHARE "Темнее при нажатии" "Press shade",
-            Flag lit_face NONE "Включённая светится целиком" "Lit when on",
-        },
-        Shape::Fader(_) => settings! { Fader:
-            Paint groove NONE "Жёлоб" "Groove",
-            Number groove_width PIXELS "Ширина жёлоба" "Groove width",
-            Paint thumb NONE "Движок" "Thumb",
-            Number thumb_size SHARE "Ширина движка" "Thumb width",
-            Number thumb_aspect TIMES "Вытянутость движка" "Thumb length",
-            Number radius PIXELS "Скругление" "Corner radius",
-            Paint border NONE "Рамка" "Border",
-            Paint mark NONE "Черта" "Mark",
-            Number relief SHARE "Объём" "Relief",
-            Number shadow THIN "Тень" "Shadow",
-        },
-        Shape::Knob(_) => settings! { Knob:
-            Paint body NONE "Корпус" "Body",
-            Paint border NONE "Рамка" "Border",
-            Paint pointer NONE "Указатель" "Pointer",
-            Number pointer_width THIN "Толщина указателя" "Pointer width",
-            Number relief SHARE "Объём" "Relief",
-            Number arc THIN "Толщина дуги" "Arc width",
-            Paint lit NONE "Дуга до указателя" "Arc before the pointer",
-            Paint unlit NONE "Остальная дуга" "Rest of the arc",
-        },
-        Shape::Meter(_) => settings! { Meter:
-            Paint low NONE "Тихо" "Low",
-            Paint mid NONE "Средне" "Middle",
-            Paint high NONE "Громко" "High",
-            Number mid_at SHARE "Начало средней зоны" "Middle zone start",
-            Number high_at SHARE "Начало громкой зоны" "High zone start",
-            Flag smooth NONE "Плавный переход" "Smooth transition",
-            Paint background NONE "Фон" "Background",
-            Number unlit SHARE "Яркость погасшей части" "Unlit brightness",
-            Paint armed NONE "Оттенок при записи" "Tint when armed",
-        },
-        Shape::Row(_) => settings! { Row:
-            Number radius PIXELS "Скругление" "Corner radius",
-            Number gap THIN "Промежуток" "Gap",
-            Paint on NONE "Включено" "On",
-            Paint bypass NONE "Обход" "Bypassed",
-            Paint offline NONE "Выгружено" "Offline",
-            Paint empty NONE "Пусто" "Empty",
-            Number hover SHARE "Светлее под указателем" "Hover light",
-        },
-        Shape::Plate(_) => settings! { Plate:
-            Paint face NONE "Цвет пластины" "Plate color",
-            Number radius PIXELS "Скругление" "Corner radius",
-            Number inset PIXELS "Отступ от края" "Inset",
-            Paint border NONE "Рамка" "Border",
-            Number border_width THIN "Толщина рамки" "Border width",
-            Number relief SHARE "Объём" "Relief",
-            Flag sunken NONE "Утоплена" "Sunken",
-        },
-    }
-}
 
 fn is_same_kind(a: &Shape, b: &Shape) -> bool {
     std::mem::discriminant(a) == std::mem::discriminant(b)
 }
 
-/// Правка вида, которая продолжается, пока поле не потеряло фокус.
-fn change(id: &str, what: &str, edit: impl FnOnce(&mut Shape)) {
-    editor().continue_theme(&format!("skin {id} {what}"), |project| {
-        let mut skins = project.art.skins.iter_mut();
-        if let Some(skin) = skins.find(|skin| skin.id == id) {
-            edit(&mut skin.shape);
-        }
-    });
-}
-
-/// Вид, которым рисуются эти картинки.
+/// Главное в виде выбранного: заготовки, цвет, скругление и то, что изменится.
 #[component]
-pub fn SkinSection(format: Format, images: Vec<String>) -> Element {
+pub fn SkinBasics(format: Format, images: Vec<String>) -> Element {
     let editor = editor();
     let document = editor.document.read();
-    let project = document.project();
-    let Some(skin) = editing::skin_for(project, &images[0], format) else {
-        let hint = match format {
-            Format::Backdrop => t(
-                "Вид даст фону цвет, скругление и объём.",
-                "A look gives the background color, round corners and relief.",
-            ),
-            _ => t(
-                "Для этих картинок в теме нет вида — действует встроенный.",
-                "The theme has no look for these images. The default one is used.",
-            ),
-        };
+    let Some(skin) = editing::skin_for(document.project(), &images[0], format).cloned() else {
         return rsx! {
-            section {
-                p { class: "hint", {hint} }
-                button { class: "add", onclick: move |_| add_skin(&images, format),
-                    {t("Добавить вид", "Add a look")}
-                }
+            button { class: "add", onclick: move |_| add_skin(&images, format),
+                Icon { drawing: icon::ADD }
+                {t("Добавить фон со скруглением", "Add a background with round corners")}
             }
         };
-    };
-    let separate = move |_| {
-        editor.change(|project| {
-            editing::own_skin(project, &images, format);
-        });
     };
     rsx! {
-        SkinEditor { key: "{skin.id}", skin: skin.clone(),
-            button { onclick: separate,
-                title: t(
-                    "Создать копию вида только для выбранного",
-                    "Make a copy of the look for the selection only",
-                ),
-                {t("Сделать отдельным", "Make separate")}
+        Presets { skin: skin.clone() }
+        Settings { skin: skin.clone(), is_main: true }
+        Scope { id: skin.id, format, images }
+    }
+}
+
+/// Остальные настройки вида, его имя и место в библиотеке.
+#[component]
+pub fn SkinDetails(format: Format, images: Vec<String>) -> Element {
+    let editor = editor();
+    let document = editor.document.read();
+    let Some(skin) = editing::skin_for(document.project(), &images[0], format).cloned() else {
+        return rsx! {};
+    };
+    rsx! {
+        section {
+            Head { skin: skin.clone() }
+        }
+        section {
+            Settings { skin, is_main: false }
+        }
+    }
+}
+
+/// Кого коснётся правка: всех, кто нарисован этим видом, или только выбранного.
+#[component]
+pub fn Scope(id: String, format: Format, images: Vec<String>) -> Element {
+    let editor = editor();
+    let document = editor.document.read();
+    let is_shared = editing::is_shared(document.project(), &id, &images);
+    // У фонов общего вида нет, и вернуться не к чему.
+    if !is_shared && format == Format::Backdrop {
+        return rsx! {};
+    }
+    let own = id.clone();
+    rsx! {
+        div { class: "field",
+            span { {t("Менять", "Change")} }
+            div { class: "choices",
+                Choice {
+                    name: t("У всех таких", "All of them"),
+                    chosen: is_shared,
+                    onclick: move |_| {
+                        if !is_shared {
+                            editor.change(|project| editing::remove_skin(project, &id));
+                        }
+                    },
+                }
+                Choice {
+                    name: t("Только здесь", "Only here"),
+                    chosen: !is_shared,
+                    onclick: move |_| {
+                        if is_shared {
+                            editor
+                                .change(|project| {
+                                    editing::own_skin(project, &images, format);
+                                });
+                        }
+                    },
+                }
+                if !is_shared {
+                    button {
+                        onclick: move |_| {
+                            editor.change(|project| editing::spread_skin(project, &own));
+                        },
+                        {t("Сделать так у всех", "Apply to all of them")}
+                    }
+                }
             }
         }
+    }
+}
+
+/// Вид клипа. Пока тема его не задала, клип — простой прямоугольник, а первая же
+/// правка добавляет вид в тему.
+fn item_skin() -> Skin {
+    let document = editor().document;
+    let document = document.read();
+    let mut skins = document.project().art.skins.iter();
+    let known = skins.find(|skin| suits(&skin.shape, Format::Item));
+    known.cloned().unwrap_or_else(|| Skin {
+        id: t("Клип", "Clip").to_owned(),
+        shape: Shape::Item(ItemSkin::default()),
+    })
+}
+
+/// Форма клипа в быстром меню.
+#[component]
+pub fn ItemQuick() -> Element {
+    let skin = item_skin();
+    rsx! {
+        QuickSettings { skin: skin.clone() }
+        GapHint { skin }
+    }
+}
+
+/// Главное в форме клипа, а для `is_main: false` — остальное.
+#[component]
+pub fn ItemShape(is_main: bool) -> Element {
+    let skin = item_skin();
+    rsx! {
+        Settings { skin: skin.clone(), is_main }
+        if is_main {
+            GapHint { skin }
+        }
+    }
+}
+
+/// Чего ждать от просвета: спрятать в нём волну тема не может.
+#[component]
+fn GapHint(skin: Skin) -> Element {
+    let has_gap = matches!(&skin.shape, Shape::Item(item) if item.gap > 0.0);
+    rsx! {
+        if has_gap {
+            p { class: "hint",
+                {t(
+                    "Волну REAPER рисует до самого края клипа, поэтому в просвете её видно.",
+                    "REAPER draws the waveform up to the very edge of the clip, so it shows in the gap.",
+                )}
+            }
+        }
+    }
+}
+
+#[component]
+pub fn ItemPresets() -> Element {
+    rsx! {
+        Presets { skin: item_skin() }
     }
 }
 
@@ -231,15 +218,22 @@ pub fn SkinList(
                 )}
             }
         }
-        if let Some(skin) = shown {
-            SkinEditor { key: "{skin.id}", skin: skin.clone() }
+        if let Some(skin) = shown.cloned() {
+            section { key: "{skin.id}",
+                Head { skin: skin.clone() }
+                Presets { skin: skin.clone() }
+            }
+            section {
+                Settings { skin: skin.clone(), is_main: true }
+                Settings { skin, is_main: false }
+            }
         }
     }
 }
 
-/// Заготовки и все настройки одного вида.
+/// Имя вида, его удаление и копия в библиотеку.
 #[component]
-fn SkinEditor(skin: Skin, children: Element) -> Element {
+fn Head(skin: Skin) -> Element {
     let editor = editor();
     let id = skin.id.clone();
     let document = editor.document.read();
@@ -249,54 +243,42 @@ fn SkinEditor(skin: Skin, children: Element) -> Element {
     // общими не бывают.
     let is_plate = matches!(skin.shape, Shape::Plate(_));
     let is_common = !is_plate && first.is_some_and(|first| first.id == id);
-    let library = editor.library.read();
-    let presets: Vec<Item> = library
-        .iter()
-        .filter(|item| matches!(&item.part, Part::Skin(shape) if is_same_kind(shape, &skin.shape)))
-        .cloned()
-        .collect();
-    let save = {
-        let skin = skin.clone();
-        move |_| keep(&skin.id, Part::Skin(skin.shape.clone()))
-    };
     let remove = {
         let id = id.clone();
         move |()| editor.change(|project| editing::remove_skin(project, &id))
     };
     rsx! {
-        section {
-            div { class: "row title-row",
-                h2 { {t("Вид", "Look")} " «{id}»" }
-                if !is_common {
-                    IconButton {
-                        name: t("Удалить вид", "Delete the look"),
-                        drawing: icon::REMOVE,
-                        onclick: remove,
-                    }
+        div { class: "row title-row",
+            h2 { {t("Вид", "Look")} " «{id}»" }
+            if !is_common {
+                IconButton {
+                    name: t("Удалить вид", "Delete the look"),
+                    drawing: icon::REMOVE,
+                    onclick: remove,
                 }
-            }
-            Rename { key: "{id}", id: id.clone() }
-            if is_common {
-                p { class: "hint",
-                    {t(
-                        "Общий: так рисуется всё, чему не выбран другой вид.",
-                        "Common: everything without a look of its own is drawn this way.",
-                    )}
-                }
-            }
-            div { class: "samples",
-                for item in presets {
-                    Preset { key: "{item.names.0}{item.is_own()}", id: id.clone(), item, current: skin.shape.clone() }
-                }
-            }
-            div { class: "choices",
-                {children}
-                button { onclick: save, {t("Сохранить в библиотеку", "Save to the library")} }
             }
         }
-        section {
-            for setting in settings_of(&skin.shape) {
-                {field(&id, &skin.shape, setting)}
+        Rename { id: id.clone() }
+        div { class: "choices",
+            button { onclick: move |_| keep(&skin.id, Part::Skin(skin.shape.clone())),
+                {t("Сохранить в библиотеку", "Save to the library")}
+            }
+        }
+    }
+}
+
+/// Готовые виды того же рода.
+#[component]
+fn Presets(skin: Skin) -> Element {
+    let editor = editor();
+    let library = editor.library.read();
+    let is_kin =
+        |item: &&Item| matches!(&item.part, Part::Skin(shape) if is_same_kind(shape, &skin.shape));
+    let presets: Vec<Item> = library.iter().filter(is_kin).cloned().collect();
+    rsx! {
+        div { class: "samples",
+            for item in presets {
+                Preset { key: "{item.names.0}{item.is_own()}", skin: skin.clone(), item }
             }
         }
     }
@@ -311,14 +293,13 @@ fn Rename(id: String) -> Element {
     rsx! {
         label { class: "field",
             span { {name} }
-            input {
-                r#type: "text",
-                "aria-label": name,
-                value: "{shown}",
-                onchange: move |event| {
+            Input {
+                name,
+                value: shown,
+                onchange: move |name: String| {
                     editor
                         .change(|project| {
-                            editing::rename_skin(project, &id, &event.value());
+                            editing::rename_skin(project, &id, &name);
                         });
                 },
             }
@@ -326,63 +307,9 @@ fn Rename(id: String) -> Element {
     }
 }
 
-fn field(id: &str, shape: &Shape, setting: Setting) -> Element {
-    let editor = editor();
-    let Setting { name, range, place } = setting;
-    let mut shape = shape.clone();
-    let id = id.to_owned();
-    match place(&mut shape) {
-        Some(Slot::Number(value)) => {
-            let value = *value;
-            let (min, max, step) = range;
-            rsx! {
-                SliderField { key: "{name}", name, value, min, max, step,
-                    onchange: move |value| {
-                        change(&id, name, |shape| {
-                            if let Some(Slot::Number(place)) = place(shape) {
-                                *place = value;
-                            }
-                        });
-                    },
-                }
-            }
-        }
-        Some(Slot::Paint(value)) => {
-            let value = Some(*value);
-            rsx! {
-                PaintField { key: "{name}", name, value,
-                    onchange: move |value| {
-                        change(&id, name, |shape| {
-                            if let Some(Slot::Paint(place)) = place(shape) {
-                                *place = value;
-                            }
-                        });
-                    },
-                }
-            }
-        }
-        Some(Slot::Flag(value)) => {
-            let value = *value;
-            rsx! {
-                CheckField { key: "{name}", name, value,
-                    onchange: move |value| {
-                        change(&id, name, |shape| {
-                            if let Some(Slot::Flag(place)) = place(shape) {
-                                *place = value;
-                            }
-                        });
-                        editor.finish();
-                    },
-                }
-            }
-        }
-        None => rsx! {},
-    }
-}
-
 /// Заготовка из библиотеки: щелчок заменяет настройки вида.
 #[component]
-fn Preset(id: String, item: Item, current: Shape) -> Element {
+fn Preset(skin: Skin, item: Item) -> Element {
     let Part::Skin(shape) = item.part.clone() else {
         return rsx! {};
     };
@@ -393,9 +320,9 @@ fn Preset(id: String, item: Item, current: Shape) -> Element {
             Sample {
                 name: name.clone(),
                 shape: shape.clone(),
-                chosen: shape == current,
+                chosen: shape == skin.shape,
                 onclick: move |()| {
-                    change(&id, "preset", |known| *known = shape.clone());
+                    change(&skin, "preset", |known| *known = shape.clone());
                     editor().finish();
                 },
             }

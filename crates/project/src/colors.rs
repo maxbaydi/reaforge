@@ -52,6 +52,12 @@ pub enum Source {
     /// Насыщенный цвет с этим оттенком, в градусах.
     Hue(f32),
     Fixed(Color),
+    /// Как у другого ключа, даже если тема задала ему свой цвет.
+    Same(&'static str),
+    /// Чёрный или белый: что лучше читается на цвете другого ключа.
+    InkOn(&'static str),
+    /// Между цветами двух ключей: доля второго, 0…1.
+    Between(&'static str, &'static str, f32),
     /// Не цвет: режим наложения или переключатель.
     Number(i32),
 }
@@ -82,33 +88,48 @@ impl Project {
     pub fn window_color(&self, key: &ColorKey) -> Option<Color> {
         let own = self.colors.get(&key.key);
         let own = own.and_then(|paint| self.palette.rgba(*paint));
-        own.map(|[r, g, b, _]| Color::new(r, g, b))
-            .or_else(|| key.source.color(&self.palette))
+        if let Some([r, g, b, _]) = own {
+            return Some(Color::new(r, g, b));
+        }
+        let of = |name: &str| self.window_color(color_key(name)?);
+        match key.source {
+            Source::Same(name) => of(name),
+            Source::InkOn(name) => of(name).map(ink),
+            Source::Between(from, to, share) => Some(mix(of(from)?, of(to)?, share)),
+            source => source.color(&self.palette),
+        }
     }
 }
 
 impl Source {
-    /// Цвет по этой палитре. `None` — это не цвет.
-    pub fn color(self, palette: &Palette) -> Option<Color> {
+    /// Цвет по этой палитре. `None` — это не цвет или цвет другого ключа.
+    fn color(self, palette: &Palette) -> Option<Color> {
         match self {
             Self::Blend(blend) => Some(blend.color(palette)),
             Self::Ink(blend) => Some(ink(blend.color(palette))),
             Self::Hue(hue) => Some(vivid(hue)),
             Self::Fixed(color) => Some(color),
-            Self::Number(_) => None,
+            Self::Number(_) | Self::Same(_) | Self::InkOn(_) | Self::Between(..) => None,
         }
     }
 }
 
 impl Blend {
     fn color(self, palette: &Palette) -> Color {
-        let (from, to) = (palette.color(self.from), palette.color(self.to));
-        let mix = |from: u8, to: u8| {
-            let (from, to) = (f32::from(from), f32::from(to));
-            (from + (to - from) * self.share).round() as u8
-        };
-        Color::new(mix(from.r, to.r), mix(from.g, to.g), mix(from.b, to.b))
+        mix(palette.color(self.from), palette.color(self.to), self.share)
     }
+}
+
+fn mix(from: Color, to: Color, share: f32) -> Color {
+    let channel = |from: u8, to: u8| {
+        let (from, to) = (f32::from(from), f32::from(to));
+        (from + (to - from) * share).round() as u8
+    };
+    Color::new(
+        channel(from.r, to.r),
+        channel(from.g, to.g),
+        channel(from.b, to.b),
+    )
 }
 
 /// Почти чёрный или почти белый: что заметнее на этом фоне.
@@ -158,7 +179,7 @@ fn group_hue(number: usize) -> f32 {
     (number as f32 * GOLDEN_ANGLE).rem_euclid(360.0)
 }
 
-fn parse(table: &str) -> Option<Vec<ColorKey>> {
+fn parse(table: &'static str) -> Option<Vec<ColorKey>> {
     let mut keys = Vec::new();
     let mut area = None;
     for line in table.lines().map(str::trim) {
@@ -199,7 +220,7 @@ fn parse(table: &str) -> Option<Vec<ColorKey>> {
     Some(keys)
 }
 
-fn parse_source(text: &str) -> Option<Source> {
+fn parse_source(text: &'static str) -> Option<Source> {
     if text.starts_with('#') {
         return text.parse().ok().map(Source::Fixed);
     }
@@ -215,6 +236,12 @@ fn parse_source(text: &str) -> Option<Source> {
             };
             Some(Source::Number(mode.to_number()))
         }
+        Some(("same", key)) => Some(Source::Same(key)),
+        Some(("ink-on", key)) => Some(Source::InkOn(key)),
+        Some(("between", path)) => {
+            let (from, to, share) = parse_path(path)?;
+            Some(Source::Between(from, to, share))
+        }
         Some(("hue", hue)) => hue.parse().ok().map(Source::Hue),
         Some(("ink", blend)) => parse_blend(blend).map(Source::Ink),
         _ => parse_blend(text).map(Source::Blend),
@@ -222,8 +249,8 @@ fn parse_source(text: &str) -> Option<Source> {
 }
 
 /// `panel` или `ground>panel:45`.
-fn parse_blend(text: &str) -> Option<Blend> {
-    let Some((from, path)) = text.split_once('>') else {
+fn parse_blend(text: &'static str) -> Option<Blend> {
+    let Some((from, to, share)) = parse_path(text) else {
         let role = Role::from_name(text)?;
         return Some(Blend {
             from: role,
@@ -231,10 +258,16 @@ fn parse_blend(text: &str) -> Option<Blend> {
             share: 0.0,
         });
     };
-    let (to, percent) = path.split_once(':')?;
     Some(Blend {
         from: Role::from_name(from)?,
         to: Role::from_name(to)?,
-        share: percent.parse::<f32>().ok()? / 100.0,
+        share,
     })
+}
+
+/// `откуда>куда:процент`.
+fn parse_path(text: &'static str) -> Option<(&'static str, &'static str, f32)> {
+    let (from, path) = text.split_once('>')?;
+    let (to, percent) = path.split_once(':')?;
+    Some((from, to, percent.parse::<f32>().ok()? / 100.0))
 }

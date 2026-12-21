@@ -1,0 +1,174 @@
+//! Верх меню правой кнопки: частые цвета и несколько настроек, за которыми
+//! приходят чаще всего.
+
+use catalog::{Format, Property};
+use dioxus::prelude::*;
+use project::{Paint, Shape, Value, color_key};
+
+use crate::colors::{KeyField, key_name, key_paint, paint_key};
+use crate::editor::editor;
+use crate::inspector::kind;
+use crate::look::{Basics, change};
+use crate::paint::FrequentColors;
+use crate::shape::QuickSettings;
+use crate::skins::{ItemQuick, Scope};
+use crate::stage::Page;
+use crate::subject::Subject;
+use crate::swap::Goal;
+use crate::text::t;
+
+/// Клип и выделенный клип: ключ цвета и картинка поверх него.
+pub const CLIPS: [(&str, &str); 2] = [
+    ("col_mi_bg", "item_bg"),
+    ("col_tr1_itembgsel", "item_bg_sel"),
+];
+
+/// Картинка клипа, если выбран он.
+pub fn clip_image(key: Option<&str>) -> Option<&'static str> {
+    let mut clips = CLIPS.into_iter();
+    clips
+        .find(|(known, _)| Some(*known) == key)
+        .map(|(_, image)| image)
+}
+
+#[component]
+pub fn Quick() -> Element {
+    let editor = editor();
+    if editor.stage.read().page == Page::Colors {
+        return rsx! {
+            ColorQuick {}
+        };
+    }
+    let subject = Subject::new(&editor);
+    let (panel, design) = (editor.panel(), editor.design());
+    let selection = editor.selection.read().clone();
+    let kinds = subject.kinds(&editor);
+    let is_plate = |(format, _): &&(Format, Vec<String>)| *format == Format::Backdrop;
+    let look = kinds.iter().find(|kind| !is_plate(kind)).cloned();
+    let has_ink = |id: &String| kind(&design, panel, id).accepts(Property::Color);
+    let is_text = !selection.is_empty() && selection.iter().all(has_ink);
+    // У надписи главный цвет — цвет букв, а не пластины под ними.
+    let look = look.or_else(|| kinds.iter().find(is_plate).filter(|_| !is_text).cloned());
+    let shown = subject
+        .goal
+        .as_ref()
+        .and_then(|goal| editor.shown_button(goal));
+    let is_lit = |slot: &art::Slot| Some(&slot.image) == shown.as_ref() && slot.is_lit();
+    let lit = subject.slots.iter().find(|slot| is_lit(slot));
+    let lit = lit.map(|slot| slot.image.clone());
+    let single = match &subject.goal {
+        Some(Goal::Element(_, id)) => Some(id.clone()),
+        _ => None,
+    };
+    rsx! {
+        h1 { class: "subject", "{subject.title}" }
+        match look {
+            Some((format, images)) => rsx! {
+                LookQuick { format, images, lit }
+            },
+            None if is_text => rsx! {
+                InkQuick { ids: selection }
+                if let Some(id) = single {
+                    Basics { id, has_look: !subject.chosen.is_empty(), except: Property::Color }
+                }
+            },
+            None => rsx! {},
+        }
+    }
+}
+
+/// Цвет и форма того, что нарисовано картинками.
+#[component]
+fn LookQuick(
+    format: Format,
+    images: Vec<String>,
+    /// Видимая картинка кнопки, если та сейчас горит.
+    lit: Option<String>,
+) -> Element {
+    let editor = editor();
+    let document = editor.document.read();
+    let project = document.project();
+    let skin = editing::skin_for(project, &images[0], format).cloned();
+    let shape = skin.as_ref().map(|skin| &skin.shape);
+    // Цвет горящей кнопки — цвет её лампы: общий вид о нём не знает.
+    let lit = lit.filter(|_| matches!(shape, Some(Shape::Button(skin)) if skin.lit_face));
+    let value = match &lit {
+        Some(image) => project
+            .art
+            .images
+            .get(image)
+            .and_then(|picture| picture.face),
+        None => shape.and_then(Shape::main_paint),
+    };
+    let set = {
+        let images = images.clone();
+        move |paint: Paint| match &lit {
+            Some(image) => change(std::slice::from_ref(image), "face", |picture| {
+                picture.face = Some(paint);
+            }),
+            None => editor.continue_theme(&format!("paint {}", images.join(" ")), |project| {
+                let plate = t("Фон", "Background");
+                editing::paint(project, &images, format, plate, paint);
+            }),
+        }
+    };
+    rsx! {
+        FrequentColors { value, onchange: set }
+        if let Some(skin) = skin {
+            QuickSettings { skin: skin.clone() }
+            Scope { id: skin.id, format, images }
+        }
+    }
+}
+
+/// Цвет надписей.
+#[component]
+fn InkQuick(ids: Vec<String>) -> Element {
+    let editor = editor();
+    let design = editor.design();
+    let view = editor.view.read();
+    let first = ids.first().and_then(|id| editing::style(&design, id));
+    let value = first.and_then(|style| editing::read(style, &view, Property::Color));
+    let value = match value {
+        Some(Value::Paint(paint)) => Some(paint),
+        _ => None,
+    };
+    let set = move |paint: Paint| {
+        let view = editor.view.peek().clone();
+        editor.continue_design(&format!("ink {}", ids.join(" ")), |design| {
+            for id in &ids {
+                if let Some(style) = editing::style_mut(design, id) {
+                    let target = editing::Target::Visible;
+                    editing::write(style, &view, target, Property::Color, Value::Paint(paint));
+                }
+            }
+        });
+    };
+    rsx! {
+        FrequentColors { value, track: editor.panel().is_track(), onchange: set }
+    }
+}
+
+/// Цвет окна, а у клипа — и его форма.
+#[component]
+fn ColorQuick() -> Element {
+    let editor = editor();
+    let Some(key) = editor.search.read().key else {
+        return rsx! {};
+    };
+    let is_clip = clip_image(Some(key)).is_some();
+    let title = match color_key(key) {
+        _ if is_clip => t("Клип", "Clip"),
+        Some(known) => key_name(known),
+        None => key,
+    };
+    let value = key_paint(editor.document.read().project(), key);
+    rsx! {
+        h1 { class: "subject", {title} }
+        FrequentColors { value, opaque: true, onchange: move |paint| paint_key(key, paint) }
+        if is_clip {
+            KeyField { of: "col_tr1_peaks", title: t("Волна", "Waveform") }
+            ItemQuick {}
+        }
+    }
+}

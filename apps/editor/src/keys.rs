@@ -1,8 +1,8 @@
 //! Клавиши окна.
 //!
 //! Слушатель живёт на странице, а не на элементе: клавиши работают, где бы ни
-//! был фокус. В полях ввода остаются только команды файлов — всё прочее нужно
-//! самому полю.
+//! был фокус. В полях ввода остаются только команды файлов и поиск — всё
+//! прочее нужно самому полю.
 
 use dioxus::prelude::*;
 
@@ -20,7 +20,7 @@ const COMMANDS = new Set([
   "arrowleft", "arrowright", "arrowup", "arrowdown",
   "shift+arrowleft", "shift+arrowright", "shift+arrowup", "shift+arrowdown",
 ]);
-const FILES = new Set(["ctrl+s", "ctrl+shift+s", "ctrl+o", "ctrl+n"]);
+const FILES = new Set(["ctrl+f", "ctrl+s", "ctrl+shift+s", "ctrl+o", "ctrl+n"]);
 // Обновление страницы потеряло бы окно.
 const FORBIDDEN = new Set(["f5", "ctrl+r", "ctrl+shift+r", "ctrl+f5"]);
 const FIELD = "input:not([type=checkbox], [type=color], [type=button]), textarea, select";
@@ -35,7 +35,8 @@ const isTyping = (event) => event.target instanceof Element && event.target.matc
 window.addEventListener("keydown", (event) => {
   if (event.altKey) return;
   const command = name(event);
-  const isKnown = FILES.has(command) || (COMMANDS.has(command) && !isTyping(event));
+  const closesMenu = command === "escape" && event.target.closest?.("[role=menu]");
+  const isKnown = FILES.has(command) || (COMMANDS.has(command) && !isTyping(event)) || closesMenu;
   if (isKnown || FORBIDDEN.has(command)) event.preventDefault();
   if (isKnown) dioxus.send(command);
 });
@@ -69,10 +70,24 @@ pub fn use_keys(editor: Editor) {
 fn press(mut editor: Editor, key: &str) {
     let is_dragging = editor.drag.peek().is_some();
     let has_panel = editor.stage.peek().page == Page::Panel;
+    if editor.menu.peek().is_some() && !matches!(key, "ctrl+z" | "ctrl+y" | "ctrl+shift+z") {
+        // Стрелки и Delete не должны менять панель под открытым меню, а отменить
+        // выбранный в нём цвет можно, не закрывая его.
+        editor.menu.set(None);
+        return;
+    }
     match key {
         "escape" if is_dragging => editor.cancel(),
         // Остальное подождёт, пока кнопка мыши не отпущена.
         _ if is_dragging => {}
+        "ctrl+f" => {
+            if let Some(finder) = editor.finder.peek().clone() {
+                spawn(async move {
+                    // Без фокуса поиск работает так же, только мышью.
+                    let _ = finder.set_focus(true).await;
+                });
+            }
+        }
         "ctrl+s" => files::save(editor),
         "ctrl+shift+s" => files::save_as(editor),
         "ctrl+o" => files::open(editor),

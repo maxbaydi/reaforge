@@ -109,7 +109,7 @@ describe("вторая тема из первой", () => {
 
     const common = await picture(piece("solo"));
     const pill = await picture(piece("mute"));
-    await button("Сделать отдельным").click();
+    await button("Только здесь").click();
     await button("Плоская").click();
     await until(async () => (await picture(piece("mute"))) !== pill, "отдельный вид не изменился");
     assert.equal(await picture(piece("solo")), common);
@@ -125,7 +125,7 @@ describe("вторая тема из первой", () => {
     await page.locator(".inspector").getByRole("heading", { name: "Фон панели", exact: true }).waitFor();
     const before = await frame();
     await button("Обычное").click();
-    await button("Сделать отдельным").click();
+    await button("Только здесь").click();
     await button("Карточка").click();
     await until(async () => (await frame()) !== before, "фон прежний");
     const card = await frame();
@@ -141,19 +141,19 @@ describe("вторая тема из первой", () => {
     const save = "[data-image=toolbar_save] .rf-picture";
     const before = await picture(save);
     await page.locator("[data-image=toolbar_save]").click();
-    await button("Знак").click();
+    await button("Иконка").click();
     await field("Найти в каталоге").fill("disk");
     await page.keyboard.press("Enter");
     await button("lucide:disk").click();
     await until(async () => (await picture(save)) !== before, "знак прежний");
     // Знак меняется только у выбранной кнопки.
-    await button("Общий знак").click();
+    await button("Обычная иконка").click();
     await until(async () => (await picture(save)) === before, "знак не вернулся");
     await undo();
   });
 
   test("цвета окон видны в образце и меняются по одному", async () => {
-    await button("Цвета окон").click();
+    await button("Клипы и цвета окон").click();
     const grid = page.locator("[data-key=col_arrangebg]");
     const color = () => grid.evaluate((node) => getComputedStyle(node).backgroundColor);
     assert.equal(await color(), "rgb(15, 20, 32)", "цвет из палитры");

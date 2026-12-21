@@ -19,6 +19,8 @@ pub static LANGUAGE: GlobalSignal<Language> =
     Signal::global(|| settings::load().language.unwrap_or_else(Language::system));
 
 impl Language {
+    pub const ALL: [Self; 2] = [Self::Russian, Self::English];
+
     /// Язык системы; всё, кроме русского, — английский.
     fn system() -> Self {
         match sys_locale::get_locale() {

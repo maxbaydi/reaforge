@@ -1,5 +1,6 @@
 //! Знак и цвет картинки, пока тема не задала свои.
 
+use catalog::{Format, Panel, window_images};
 use project::{Icon, Role};
 
 /// Как выглядит кнопка в одном из состояний.
@@ -88,6 +89,58 @@ pub(crate) fn preset(element: &str, state: &str) -> Preset {
     }
 }
 
+/// Кнопка REAPER в одном из состояний.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ButtonSign {
+    pub image: &'static str,
+    pub icon: Icon,
+    pub is_on: bool,
+}
+
+/// Все кнопки со знаками: на панелях и вне их.
+pub fn buttons() -> impl Iterator<Item = ButtonSign> {
+    let panels = Panel::ALL.into_iter().flat_map(|panel| {
+        let elements = catalog::elements(panel);
+        elements.flat_map(|element| {
+            let images = element.images.iter();
+            let images = images
+                .filter(|image| image.format(element.kind) == Some(Format::Button))
+                .map(|image| {
+                    (
+                        image.name,
+                        preset(element.id, image.state).icon,
+                        image.state,
+                    )
+                });
+            images
+                .map(|(image, icon, state)| (image, icon, state == "on" || state.ends_with("-on")))
+        })
+    });
+    let windows = window_images().map(|known| {
+        let name = without_tone(known.name);
+        let is_on = name.ends_with("_on") || name.ends_with("_sel");
+        (known.name, window_preset(known.name).icon, is_on)
+    });
+    let all = panels.chain(windows);
+    all.filter_map(|(image, icon, is_on)| {
+        let icon = icon?;
+        Some(ButtonSign { image, icon, is_on })
+    })
+}
+
+/// Имя картинки без отметки тёмного окна.
+fn without_tone(name: &str) -> &str {
+    name.strip_suffix("_dark").unwrap_or(name)
+}
+
+/// Имя кнопки вне панелей без её состояния.
+pub(crate) fn window_stem(image: &str) -> &str {
+    let name = without_tone(image);
+    let states = ["_on", "_off", "_sel", "_partial"];
+    let mut stems = states.iter().filter_map(|state| name.strip_suffix(state));
+    stems.next().unwrap_or(name)
+}
+
 /// Встроенный знак кнопки вне панелей.
 pub fn window_icon(image: &str) -> Option<Icon> {
     window_preset(image).icon
@@ -95,7 +148,7 @@ pub fn window_icon(image: &str) -> Option<Icon> {
 
 /// Кнопки вне панелей — по имени картинки.
 pub(crate) fn window_preset(name: &str) -> Preset {
-    let name = name.strip_suffix("_dark").unwrap_or(name);
+    let name = without_tone(name);
     match name {
         "toolbar_new" => off(Icon::New),
         "toolbar_load" => off(Icon::Open),
@@ -249,7 +302,7 @@ fn transport(element: &str, state: &str) -> Preset {
 
 #[cfg(test)]
 mod tests {
-    use catalog::{Kind, Panel, window_images};
+    use catalog::Kind;
 
     use super::*;
 

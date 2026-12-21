@@ -180,25 +180,57 @@ pub async fn pick(mut editor: Editor) -> Option<Document> {
     }
 }
 
-/// Имя и содержимое рисунка с диска. Нечитаемый рисунок в проект не попадает.
-pub async fn pick_picture(mut editor: Editor) -> Option<(String, File)> {
-    let dialog = AsyncFileDialog::new()
-        .add_filter("SVG, PNG", &["svg", "png"])
-        .set_parent(&*window().window);
-    let picked = dialog.pick_file().await?;
-    let name = picked.file_name();
-    let result = std::fs::read(picked.path()).map_err(|error| error.to_string());
-    let result = result.map(File::new);
-    let result = result.and_then(|file| art::check(&file).map(|()| file));
-    match result {
-        Ok(file) => Some((name, file)),
-        Err(reason) => {
-            let message = t("Рисунок не читается", "The picture cannot be read");
-            let notice = Notice::Failure(format!("{message} «{name}»: {reason}"));
-            editor.notice.set(Some(notice));
+/// Виды рисунков, которые понимает редактор.
+pub const PICTURES: [&str; 2] = ["svg", "png"];
+
+fn picture_dialog() -> AsyncFileDialog {
+    AsyncFileDialog::new()
+        .add_filter("SVG, PNG", &PICTURES)
+        .set_parent(&*window().window)
+}
+
+/// Спрашивает рисунок. Нечитаемый в проект не попадает. Знак закрашивается
+/// одним цветом, поэтому для него нужен рисунок с прозрачным фоном.
+pub async fn pick_picture(mut editor: Editor, is_sign: bool) -> Option<(String, File)> {
+    let picked = picture_dialog().pick_file().await?;
+    match read_picture(picked.path(), is_sign) {
+        Ok(picture) => Some(picture),
+        Err(message) => {
+            editor.notice.set(Some(Notice::Failure(message)));
             None
         }
     }
+}
+
+/// Спрашивает сразу несколько рисунков.
+pub async fn pick_pictures() -> Vec<PathBuf> {
+    let picked = picture_dialog().pick_files().await.unwrap_or_default();
+    picked.iter().map(|file| file.path().to_owned()).collect()
+}
+
+pub fn file_name(path: &Path) -> String {
+    let name = path.file_name().unwrap_or_default();
+    name.to_string_lossy().into_owned()
+}
+
+/// Имя и содержимое рисунка. Ошибка — готовое сообщение.
+pub fn read_picture(path: &Path, is_sign: bool) -> Result<(String, File), String> {
+    let name = file_name(path);
+    let bytes = std::fs::read(path).map_err(|error| error.to_string());
+    let file = bytes.map(File::new);
+    let file = file.and_then(|file| art::check(&file).map(|()| file));
+    let file = file.map_err(|reason| {
+        let message = t("Рисунок не читается", "The picture cannot be read");
+        format!("{message} «{name}»: {reason}")
+    })?;
+    if is_sign && art::is_solid(&file) {
+        let message = t(
+            "у рисунка непрозрачный фон, вместо иконки получился бы квадрат. Возьмите SVG или PNG с прозрачным фоном",
+            "the picture has a solid background, the icon would be a square. Use an SVG or a transparent PNG",
+        );
+        return Err(format!("«{name}»: {message}"));
+    }
+    Ok((name, file))
 }
 
 fn dialog() -> AsyncFileDialog {

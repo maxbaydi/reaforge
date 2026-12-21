@@ -22,6 +22,10 @@ pub struct Settings {
     pub language: Option<Language>,
     /// Проект, который был открыт последним.
     pub last_project: Option<PathBuf>,
+    /// Показаны ли редкие настройки.
+    pub advanced: bool,
+    /// На холсте одна панель крупно, а не всё окно REAPER.
+    pub single: bool,
 }
 
 pub fn folder() -> PathBuf {

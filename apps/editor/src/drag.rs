@@ -7,6 +7,8 @@ use editing::{Areas, Grip, Line, New, Side, View};
 use project::Design;
 use walter::Area;
 
+use crate::swap::Sign;
+
 pub type Point = (f32, f32);
 
 /// С какого расстояния элемент прилипает и с какого мышь считается сдвинутой, в
@@ -31,6 +33,8 @@ pub enum Action {
     Marquee,
     /// Новый элемент из списка.
     Create(New),
+    /// Иконка, которую несут на кнопку.
+    Icon(Sign),
     /// Край самой панели: меняется размер показа, а не проект.
     Panel(Grip),
 }
@@ -124,6 +128,7 @@ impl Drag {
                 }
                 Outcome::Still
             }
+            Action::Icon(_) => Outcome::Still,
             Action::Panel(grip) => {
                 let stretch = |side, length: f32, delta: f32| match side {
                     Side::End => (length + delta).round().max(MIN_PANEL),
@@ -249,7 +254,11 @@ fn moved(area: Area, dx: f32, dy: f32) -> Area {
 
 /// Закрывает ли место панель целиком.
 pub fn covers(area: Area, view: &View) -> bool {
-    area.left <= 0.0 && area.top <= 0.0 && area.right >= view.width && area.bottom >= view.height
+    fills(area, (view.width, view.height))
+}
+
+pub fn fills(area: Area, (width, height): (f32, f32)) -> bool {
+    area.left <= 0.0 && area.top <= 0.0 && area.right >= width && area.bottom >= height
 }
 
 /// Группы, в которых лежит элемент, от ближней к дальней.

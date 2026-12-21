@@ -3,9 +3,14 @@
 use catalog::Window;
 use project::{Area, Icon};
 
-use crate::text::t;
+use crate::text::{LANGUAGE, Language, t};
 
 pub fn window(window: Window) -> &'static str {
+    window_in(LANGUAGE(), window)
+}
+
+pub fn window_in(language: Language, window: Window) -> &'static str {
+    let t = |russian, english| language.choose(russian, english);
     match window {
         Window::Toolbar => t("Тулбары", "Toolbars"),
         Window::Items => t("Кнопки на клипах", "Item buttons"),
@@ -15,6 +20,11 @@ pub fn window(window: Window) -> &'static str {
 }
 
 pub fn area(area: Area) -> &'static str {
+    area_in(LANGUAGE(), area)
+}
+
+pub fn area_in(language: Language, area: Area) -> &'static str {
+    let t = |russian, english| language.choose(russian, english);
     match area {
         Area::Windows => t("Окна", "Windows"),
         Area::Lists => t("Списки", "Lists"),
@@ -35,8 +45,13 @@ pub fn area(area: Area) -> &'static str {
 
 /// Название кнопки вне панелей: «Сетка, включено».
 pub fn window_image(name: &str) -> String {
+    window_image_in(LANGUAGE(), name)
+}
+
+pub fn window_image_in(language: Language, name: &str) -> String {
+    let t = |russian, english| language.choose(russian, english);
     let title = match art::window_icon(name) {
-        Some(sign) => icon(sign),
+        Some(sign) => icon_in(language, sign),
         None => t("Пустая кнопка", "Blank button"),
     };
     let (name, tone) = match name.strip_suffix("_dark") {
@@ -114,6 +129,11 @@ pub fn state(state: &str) -> &'static str {
 }
 
 pub fn icon(icon: Icon) -> &'static str {
+    icon_in(LANGUAGE(), icon)
+}
+
+pub fn icon_in(language: Language, icon: Icon) -> &'static str {
+    let t = |russian, english| language.choose(russian, english);
     match icon {
         Icon::Mute => t("Мьют", "Mute"),
         Icon::Solo => t("Соло", "Solo"),

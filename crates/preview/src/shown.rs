@@ -24,7 +24,8 @@ pub(crate) fn image(panel: Panel, id: &str, area: Area, state: &State) -> Option
     let usual = images.first().filter(|image| plain(image.state) != "on");
     let current = wanted(id, state).and_then(find).or(usual)?;
     let is_lit = |image: &&&Image| art::is_lit(id, image.state);
-    let lit = match state.lit && !is_lit(&current) {
+    let is_on = state.lit || state.on.contains(&id);
+    let lit = match is_on && !is_lit(&current) {
         true => images.iter().find(is_lit),
         false => None,
     };

@@ -58,6 +58,7 @@ impl Sprite {
             Format::Groove(_)
             | Format::Thumb(_)
             | Format::Backdrop
+            | Format::Item
             | Format::Well
             | Format::Scrollbar => 1,
         }

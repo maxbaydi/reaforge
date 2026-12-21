@@ -5,8 +5,10 @@ use project::{MAX_FONTS, Parameter, Settings};
 use theme_io::Font;
 
 use crate::editor::editor;
-use crate::fields::{CheckField, NumberField, PaintField, SelectField, TextField};
+use crate::fields::{CheckField, NumberField, SelectField, TextField};
 use crate::icon::{self, Icon, IconButton};
+use crate::input::Input;
+use crate::paint::PaintField;
 use crate::text::t;
 
 /// Имя списка подсказок со шрифтами компьютера.
@@ -241,15 +243,14 @@ fn ParameterFields(parameter: Parameter) -> Element {
             }
             label { class: "field",
                 span { {own_name} }
-                input {
-                    r#type: "text",
-                    "aria-label": own_name,
+                Input {
+                    name: own_name,
                     value: "{id}",
                     // Имя, которое REAPER не примет, остаётся прежним.
-                    onchange: move |event| {
+                    onchange: move |name: String| {
                         editor
                             .change(|project| {
-                                editing::rename_parameter(project, &rename, event.value().trim());
+                                editing::rename_parameter(project, &rename, name.trim());
                             });
                     },
                 }

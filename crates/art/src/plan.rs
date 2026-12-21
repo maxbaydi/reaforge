@@ -4,14 +4,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 
 use catalog::{
-    FOLDER_INDENT, Format, HIDPI, Kind, Panel, Property, SCROLLBAR, Window, window_images,
+    FOLDER_INDENT, Format, HIDPI, ITEM_IMAGES, Kind, Panel, Property, SCROLLBAR, Window,
+    window_images,
 };
 use image::{ImageFormat, RgbaImage};
-use project::{Art, Element, Icon, Paint, Palette, PlateSkin, Project, Role, Scale, Value};
+use project::{
+    Art, Element, Icon, Paint, Palette, PlateSkin, Project, Role, Scale, Shape, Value, color_key,
+};
 
 use crate::brush::{ArtError, Brush};
-use crate::preset::{Preset, preset, window_preset};
-use crate::{Sprite, button, fader, knob, meter, plate, row, scrollbar};
+use crate::preset::{Preset, preset, window_preset, window_stem};
+use crate::{Sprite, button, fader, item, knob, meter, plate, row, scrollbar};
 
 /// Высота строки списка, если тема её не задала.
 const ROW_HEIGHT: f32 = 18.0;
@@ -52,6 +55,41 @@ impl Slot {
     pub fn is_spare(&self) -> bool {
         self.is_spare
     }
+
+    /// Горит ли кнопка: тогда её цвет — цвет лампы, а не вида.
+    pub fn is_lit(&self) -> bool {
+        self.preset.lamp.is_some()
+    }
+
+    /// Кнопка, состояние которой здесь нарисовано. Вне панелей её называет имя
+    /// картинки.
+    fn owner(&self) -> &str {
+        match self.element.as_str() {
+            "" => window_stem(&self.image),
+            element => element,
+        }
+    }
+}
+
+/// Состояния той же кнопки с тем же знаком: новая иконка нужна им всем.
+pub fn kin(slots: &[Slot], image: &str) -> Vec<String> {
+    let Some(this) = slots.iter().find(|slot| slot.image == image) else {
+        return Vec::new();
+    };
+    let is_kin = |slot: &&Slot| {
+        let mine = (this.format, this.owner(), this.preset.icon);
+        (slot.format, slot.owner(), slot.preset.icon) == mine
+    };
+    let kin = slots.iter().filter(is_kin);
+    kin.map(|slot| slot.image.clone()).collect()
+}
+
+/// Имена картинок панели, а без неё — всего, что лежит вне панелей.
+pub fn images(project: &Project, panel: Option<Panel>) -> BTreeSet<String> {
+    match panel {
+        Some(panel) => needed(project, panel).map(|slot| slot.image).collect(),
+        None => windows(project).map(|slot| slot.image).collect(),
+    }
 }
 
 /// Всё, от чего зависит вид картинок. Равные планы дают одинаковые картинки,
@@ -90,18 +128,16 @@ impl Plan {
 
     /// Картинки одной панели — такие же, как в плане всей темы.
     pub fn for_panel(project: &Project, panel: Panel) -> Self {
-        let own: BTreeSet<String> = needed(project, panel).map(|slot| slot.image).collect();
-        Self::new(project).only(|slot| own.contains(&slot.image))
+        Self::new(project).only(&images(project, Some(panel)))
     }
 
     /// Картинки вне панелей: тулбары, клипы, таблицы и прокрутка.
     pub fn for_windows(project: &Project) -> Self {
-        let own: BTreeSet<String> = windows(project).map(|slot| slot.image).collect();
-        Self::new(project).only(|slot| own.contains(&slot.image))
+        Self::new(project).only(&images(project, None))
     }
 
-    fn only(mut self, is_own: impl Fn(&Slot) -> bool) -> Self {
-        self.slots.retain(is_own);
+    fn only(mut self, images: &BTreeSet<String>) -> Self {
+        self.slots.retain(|slot| images.contains(&slot.image));
         self
     }
 
@@ -174,6 +210,10 @@ impl Plan {
             Format::Strip(axis) => meter::strip(&brush, axis),
             Format::Clip(axis) => meter::clip(&brush, axis),
             Format::Backdrop => plate::draw(&brush, slot),
+            Format::Item => {
+                let under = slot.under.unwrap_or(Paint::role(Role::Ground));
+                item::draw(&brush, slot.state, under)
+            }
             Format::Well => meter::well(&brush),
             Format::Scrollbar => scrollbar::draw(&brush),
         }
@@ -231,7 +271,33 @@ fn windows(project: &Project) -> impl Iterator<Item = Slot> {
         fill: None,
         skin: None,
     };
-    buttons.chain([scrollbar])
+    buttons.chain([scrollbar]).chain(items(project))
+}
+
+/// Дорожка, цветом которой закрашены уголки клипа: соседние от неё почти не
+/// отличаются.
+const TRACK_BACKGROUND: &str = "col_tr1_bg";
+
+/// Клипы. Без вида и своего рисунка REAPER обходится без этих картинок.
+fn items(project: &Project) -> impl Iterator<Item = Slot> {
+    let art = &project.art;
+    let is_item = |skin: &project::Skin| matches!(skin.shape, Shape::Item(_));
+    let has_look = art.skins.iter().any(is_item);
+    let under = color_key(TRACK_BACKGROUND).and_then(|key| project.window_color(key));
+    ITEM_IMAGES.into_iter().map(move |(state, image)| Slot {
+        image: image.to_owned(),
+        format: Format::Item,
+        element: String::new(),
+        state,
+        width: 1.0,
+        height: 1.0,
+        preset: preset("", state),
+        is_spare: !has_look && !art.images.contains_key(image),
+        base: None,
+        under: under.map(Paint::solid),
+        fill: None,
+        skin: None,
+    })
 }
 
 /// Отступ трека внутри папки.

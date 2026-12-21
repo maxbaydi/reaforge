@@ -1,12 +1,17 @@
 //! Вкладка «Тема»: палитра, набор иконок и общие настройки.
 
+use std::collections::BTreeSet;
+
 use dioxus::prelude::*;
-use library::{IconError, Iconify, Item, Part, SIGN_SETS, SignSet, Signs};
+use library::{IconError, Iconify, Item, OWN, Part, SIGN_SETS, SignSet, Signs};
 use project::{Palette, Role};
 
 use crate::editor::{Editor, Notice, editor};
-use crate::fields::{Choice, ColorField, TextField, role};
+use crate::fields::{Choice, ColorField, TextField};
+use crate::files;
 use crate::messages;
+use crate::more::More;
+use crate::paint::role;
 use crate::settings;
 use crate::setup::{Fonts, Parameters, Sizes};
 use crate::skins::{RemoveItem, keep};
@@ -16,11 +21,14 @@ use crate::text::t;
 pub fn Theme() -> Element {
     rsx! {
         Palettes {}
-        Colors {}
         SignSets {}
-        Fonts {}
-        Sizes {}
-        Parameters {}
+        More {
+            OwnPalette {}
+            Colors {}
+            Fonts {}
+            Sizes {}
+            Parameters {}
+        }
     }
 }
 
@@ -44,14 +52,6 @@ fn Palettes() -> Element {
         Part::Palette(palette) => Some((item.clone(), palette.clone())),
         _ => None,
     });
-    let mut name = use_signal(String::new);
-    let save = move |_| {
-        keep(
-            name.peek().trim(),
-            Part::Palette(editor.palette.peek().clone()),
-        );
-        name.set(String::new());
-    };
     rsx! {
         section {
             h2 { {t("Палитра", "Palette")} }
@@ -65,6 +65,22 @@ fn Palettes() -> Element {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Сохраняет палитру темы к остальным заготовкам.
+#[component]
+fn OwnPalette() -> Element {
+    let editor = editor();
+    let mut name = use_signal(String::new);
+    let save = move |_| {
+        let palette = editor.palette.peek().clone();
+        keep(name.peek().trim(), Part::Palette(palette));
+        name.set(String::new());
+    };
+    rsx! {
+        section {
             TextField {
                 name: t("Имя палитры", "Palette name"),
                 value: name(),
@@ -216,9 +232,13 @@ fn SignSets() -> Element {
     let mut editor = editor();
     let document = editor.document.read();
     let art = &document.project().art;
-    let current = art.signs.values().next();
-    let current = current.and_then(|file| Some(file.split_once('/')?.0.to_owned()));
-    let credit = current.as_ref().and_then(|set| art.credits.get(set));
+    let folders = art.signs.values().filter_map(|file| file.split_once('/'));
+    let sets: BTreeSet<&str> = folders.map(|(set, _)| set).collect();
+    let credits = sets.iter().filter_map(|set| art.credits.get(*set));
+    let credits: Vec<String> = credits
+        .map(|credit| format!("{}, {}", credit.author, credit.license))
+        .collect();
+    let has_own = sets.contains(OWN);
     let mut working = use_signal(|| false);
     let choose = move |set: SignSet| async move {
         working.set(true);
@@ -237,7 +257,7 @@ fn SignSets() -> Element {
             div { class: "choices",
                 Choice {
                     name: t("Встроенные", "Built-in"),
-                    chosen: current.is_none(),
+                    chosen: sets.is_empty(),
                     disabled: working(),
                     onclick: move |_| editor.change(|project| project.art.clear_signs()),
                 }
@@ -245,19 +265,31 @@ fn SignSets() -> Element {
                     Choice {
                         key: "{set.id}",
                         name: set.title,
-                        chosen: current.as_deref() == Some(set.id),
+                        chosen: !has_own && sets.contains(set.id),
                         disabled: working(),
                         onclick: move |_| choose(set),
                     }
                 }
+                Choice {
+                    name: t("Свои файлы…", "Own files…"),
+                    chosen: has_own,
+                    disabled: working(),
+                    onclick: move |_| async move {
+                        let files = files::pick_pictures().await;
+                        if !files.is_empty() {
+                            editor.accept(files, None);
+                        }
+                    },
+                }
             }
             p { class: "hint",
-                match credit {
-                    Some(credit) => format!("{}, {}", credit.author, credit.license),
-                    None => t(
-                        "Набор меняет знаки на всех кнопках сразу. Он скачивается один раз.",
-                        "A set replaces the signs on all buttons. It is downloaded once.",
-                    ).to_owned(),
+                if credits.is_empty() {
+                    {t(
+                        "Набор меняет иконки на всех кнопках сразу. Свои файлы можно бросить прямо в окно: mute.svg, solo.svg, play.svg.",
+                        "A set replaces the icons on all buttons. Drop your own files right into the window: mute.svg, solo.svg, play.svg.",
+                    )}
+                } else {
+                    {credits.join("; ")}
                 }
             }
         }

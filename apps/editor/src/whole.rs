@@ -1,0 +1,238 @@
+//! Всё окно REAPER на одном холсте: любую его часть можно выбрать и поменять, видя
+//! её рядом с остальными.
+
+use catalog::Panel;
+use dioxus::prelude::*;
+use preview::Voice;
+
+use crate::buttons::{ButtonSections, WindowButton};
+use crate::editor::editor;
+use crate::mock::{
+    Cursors, DockTabs, EnvelopeLine, Files, Grid, LaneClip, MenuBar, Midi, Recording, Spot,
+    Timeline, Wave,
+};
+use crate::scene::arrange;
+use crate::stage::TRACKS;
+use crate::stand::Stand;
+use crate::text::t;
+
+/// Кнопки главного тулбара, как в REAPER: часть включена, часть нет.
+const TOOLBAR: [&str; 14] = [
+    "toolbar_new",
+    "toolbar_load",
+    "toolbar_save",
+    "toolbar_projprop",
+    "toolbar_undo",
+    "toolbar_redo",
+    "toolbar_metro_off",
+    "toolbar_xfade_on",
+    "toolbar_group_off",
+    "toolbar_ripple_off",
+    "toolbar_envitem_on",
+    "toolbar_grid_on",
+    "toolbar_snap_on",
+    "toolbar_lock_off",
+];
+
+/// Строка колонки треков и её дорожка в аранжировке.
+struct Lane {
+    panel: Panel,
+    example: usize,
+    /// Цвет дорожки.
+    back: &'static str,
+    clips: &'static [Placed],
+}
+
+/// Клип на дорожке: начало и длина в процентах её ширины.
+struct Placed {
+    name: &'static str,
+    recording: Recording,
+    start: u8,
+    length: u8,
+    selected: bool,
+}
+
+/// Столбцов волны на один процент дорожки: при обычной ширине окна — по столбцу на
+/// пиксель.
+const DENSITY: usize = 6;
+
+const fn clip(
+    name: &'static str,
+    (voice, take): (Voice, u32),
+    (start, length): (u8, u8),
+    selected: bool,
+) -> Placed {
+    Placed {
+        name,
+        recording: Recording {
+            voice,
+            take,
+            columns: length as usize * DENSITY,
+        },
+        start,
+        length,
+        selected,
+    }
+}
+
+impl Placed {
+    /// Место на дорожке для стилей окна.
+    fn place(&self) -> String {
+        format!("left:{}%;width:{}%", self.start, self.length)
+    }
+}
+
+const LANES: [Lane; 5] = [
+    Lane {
+        panel: Panel::MasterTrack,
+        example: 0,
+        back: "col_arrangebg",
+        clips: &[],
+    },
+    Lane {
+        panel: Panel::Track,
+        example: 0,
+        back: "col_tr1_bg",
+        clips: &[
+            clip("Drums 01", (Voice::Drums, 1), (5, 37), false),
+            clip("Drums 02", (Voice::Drums, 2), (42, 28), false),
+        ],
+    },
+    Lane {
+        panel: Panel::Track,
+        example: 1,
+        back: "col_tr2_bg",
+        clips: &[clip("Bass 01", (Voice::Bass, 1), (16, 58), false)],
+    },
+    Lane {
+        panel: Panel::Envelope,
+        example: 0,
+        back: "col_tr2_bg",
+        clips: &[],
+    },
+    Lane {
+        panel: Panel::Track,
+        example: 2,
+        back: "selcol_tr1_bg",
+        clips: &[
+            clip("Vocals 01", (Voice::Vocals, 1), (5, 30), true),
+            clip("Vocals 02", (Voice::Vocals, 2), (39, 34), false),
+        ],
+    },
+];
+
+#[component]
+pub fn Whole() -> Element {
+    let editor = editor();
+    let size = use_memo(move || {
+        let stage = editor.stage.read();
+        (stage.width(), stage.zoom())
+    });
+    let (width, zoom) = size();
+    rsx! {
+        div {
+            class: "desk whole",
+            style: "--zoom:{zoom}",
+            // Щелчок мимо снимает выбор.
+            onclick: move |_| editor.select(Vec::new()),
+            oncontextmenu: move |event| event.prevent_default(),
+            p { class: "hint",
+                {t(
+                    "Нажмите любую часть окна, чтобы поменять её. Правая кнопка — цвета и быстрые настройки.",
+                    "Click any part of the window to change it. Right-click for colors and quick settings.",
+                )}
+            }
+            div { class: "reaper parts", style: "width:{width}px",
+                MenuBar {}
+                Spot { of: "col_main_bg2", class: "toolbar",
+                    for name in TOOLBAR {
+                        WindowButton { key: "{name}", name }
+                    }
+                }
+                div { class: "middle",
+                    Spot { of: "col_tracklistbg", class: "column",
+                        for lane in &LANES {
+                            Stand {
+                                key: "{lane.panel:?}{lane.example}",
+                                panel: lane.panel,
+                                example: lane.example,
+                            }
+                        }
+                    }
+                    div { class: "timeline",
+                        Timeline {}
+                        Spot { of: "col_arrangebg", class: "arrange",
+                            for index in 0..LANES.len() {
+                                LaneView { key: "{index}", index }
+                            }
+                            Cursors {}
+                        }
+                    }
+                }
+                DockTabs { chosen: "Mixer", other: "MIDI" }
+                div { class: "dock",
+                    Spot { of: "col_mixerbg", class: "strips",
+                        Stand { panel: Panel::MasterMixer }
+                        for example in 0..TRACKS {
+                            Stand { key: "{example}", panel: Panel::Mixer, example }
+                        }
+                    }
+                    div { class: "aside",
+                        Midi {}
+                        Files {}
+                    }
+                }
+                Stand { panel: Panel::Transport }
+            }
+            div { class: "windows",
+                ButtonSections { except: &TOOLBAR }
+            }
+        }
+    }
+}
+
+/// Дорожка напротив своей панели: той же высоты.
+#[component]
+fn LaneView(index: usize) -> Element {
+    let editor = editor();
+    let Lane {
+        panel,
+        example,
+        back,
+        clips,
+    } = &LANES[index];
+    let look = use_memo(move || {
+        let stage = editor.stage.read();
+        let Lane { panel, example, .. } = &LANES[index];
+        let (state, _) = arrange(&stage, &editor.boards.read(), *panel, *example);
+        let is_track = *panel == Panel::Track;
+        let tint = is_track.then(|| stage.clip_color(*example)).flatten();
+        (state.height * stage.magnification(), tint)
+    });
+    let (height, tint) = look();
+    rsx! {
+        div { class: "row-lane", "data-lane": "{panel:?}{example}", style: "height:{height}px",
+            Spot { of: back, class: "ground" }
+            Grid {}
+            for placed in clips.iter() {
+                LaneClip {
+                    key: "{placed.name}",
+                    name: placed.name,
+                    recording: placed.recording,
+                    selected: placed.selected,
+                    place: placed.place(),
+                    tint,
+                }
+            }
+            if *panel == Panel::Envelope {
+                // Под огибающей REAPER повторяет бледную волну её трека.
+                for placed in LANES[index - 1].clips {
+                    div { key: "{placed.name}", class: "echo", style: placed.place(),
+                        Wave { recording: placed.recording }
+                    }
+                }
+                EnvelopeLine { ground: back }
+            }
+        }
+    }
+}

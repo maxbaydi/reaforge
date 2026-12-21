@@ -1,0 +1,92 @@
+# Как ещё называют знаки: в именах файлов и в поиске. Знак | слова через запятую.
+# Одно слово — у одного знака. Имена из наборов иконок — в signs.txt.
+mute | m, muted, silence, volume-off, volume-x, volume-mute, no-sound, мьют, заглушить, тишина, без-звука
+solo | s, headphones, headphone, соло, наушники
+solo-safe | solo-defeat, solodefeat, защита-от-соло
+record | r, rec, recarm, record-arm, arm, запись, писать
+record-auto | rec-auto, auto-record, автозапись
+record-item | rec-item, запись-в-клипы
+record-loop | rec-loop, loop-record, запись-по-кругу
+no-record | not-allowed, forbidden, ban, prohibited, запрещено, запрет
+input | in, вход
+output | out, выход
+speaker | monitor, monitoring, volume, sound, динамик, мониторинг, звук, громкость
+speaker-auto | monitor-auto, auto-monitor, динамик-авто
+phase | polarity, invert, phase-invert, фаза, полярность
+effects | fx, effect, plugins, plugin, эффекты, эффект, плагины
+input-effects | input-fx, in-fx, fxin, эффекты-входа
+power | bypass, on-off, enable, питание, обход, включить
+route | routing, io, маршруты, маршрутизация
+send | sends, посыл, посылы
+receive | receives, приём, приёмы
+send-receive | sends-receives, посыл-и-приём
+envelope | env, automation, огибающая, автоматизация
+read | чтение
+touch | касание
+write | автоматизация-запись, запись-автоматизации
+latch | удержание
+preview | прослушивание, предпрослушивание
+mono | моно
+stereo | стерео
+folder-open | папка, папка-открыта
+folder-closed | папка-закрыта
+folder-end | folder-last, конец-папки
+rows-full | tracks-normal, три-строки
+rows-small | tracks-small, две-строки
+rows-tiny | tracks-tiny, collapsed, одна-строка
+menu | more, меню
+close | закрыть, крестик
+learn | midi-learn, обучение
+wave | sine, lfo, modulation, волна, модуляция
+home | rewind, rew, start, begin, go-to-start, в-начало, начало
+end | go-to-end, ffwd, fast-forward, в-конец, конец
+stop | стоп
+play | воспроизведение, играть, плей, пуск
+play-sync | sync-play, воспроизведение-синхронно
+pause | пауза
+repeat | loop, cycle, повтор, петля, цикл
+beat | beats, доли, такты
+clock | time, часы, время
+star | favorite, favourite, звезда, избранное
+new | create, new-project, создать, новый-проект, новый
+open | load, открыть
+save | disk, floppy, diskette, сохранить, дискета
+settings | preferences, prefs, options, properties, props, gear, cog, настройки, свойства
+undo | отменить, отмена
+redo | повторить
+revert | restore, вернуть-сохранённое, вернуть
+metronome | metro, click, метроном, клик
+crossfade | xfade, auto-crossfade, кроссфейд
+group | grouping, chain, группа, группировка
+ripple-one | ripple-track, сдвиг-на-треке
+ripple-all | сдвиг-на-всех-треках
+ripple | ripple-edit, сдвиг, сдвиг-выключен
+move-envelopes | envitem, envelopes-with-items, огибающие-с-клипами
+grid | grid-lines, сетка
+snap | snapping, привязка, магнит
+snap-relative | relsnap, relative-snap, относительная-привязка
+lock | locked, padlock, замок, заблокировать, блокировка
+unlock | unlocked, открытый-замок, разблокировать
+dock | docker, док, закрепить
+filter | фильтр
+quantize | quant, quantise, квантование, квантовать
+replace | swap, замена, заменить
+item-select | itemsel, выбор-клипа
+track-select | tracksel, выбор-трека
+piano-roll | pianoroll, keys, пианоролл, клавиши
+named-notes | drum-names, ноты-с-именами
+event-list | events, список-событий
+notation | score, sheet-music, ноты, партитура
+step | step-input, пошаговый-ввод
+note | notes, comment, заметка, комментарий
+pool | pooled, общий-источник
+take | takes, дубли, дубль
+up | arrow-up, вверх
+down | arrow-down, вниз
+left | back, arrow-left, назад, влево
+right | forward, arrow-right, вперёд, вправо
+refresh | reload, update, обновить
+visible | show, видно, показать, видимость
+hidden | hide, invisible, скрыто, скрыть
+target | aim, цель
+remove | delete, bin, garbage, удалить, корзина

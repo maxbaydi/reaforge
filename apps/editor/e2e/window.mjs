@@ -53,11 +53,21 @@ async function removeFolder(path) {
   }
 }
 
-/** Папка данных программы вместо настоящей: настройки разработчика не меняются. */
-export function dataFolder() {
+/**
+ * Папка данных программы вместо настоящей: настройки разработчика не меняются.
+ * Обычно сценарию нужны все настройки и одна панель крупно.
+ */
+export function dataFolder(settings = {}) {
   const path = mkdtempSync(join(tmpdir(), "reaforge-data-"));
-  writeFileSync(join(path, "settings.json"), JSON.stringify({ language: "russian" }));
-  return { path, remove: () => rmSync(path, { recursive: true, force: true }) };
+  const all = { language: "russian", advanced: true, single: true, ...settings };
+  writeFileSync(join(path, "settings.json"), JSON.stringify(all));
+  const remove = (place) => rmSync(place, { recursive: true, force: true });
+  return {
+    path,
+    remove: () => remove(path),
+    /** Забывает несохранённые правки: иначе новое окно начнёт с вопроса о них. */
+    forgetEdits: () => remove(join(path, "recovery")),
+  };
 }
 
 /**

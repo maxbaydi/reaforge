@@ -1,13 +1,13 @@
 //! Образец вида: по нему вид выбирают из списка.
 
 use catalog::{Axis, Format};
-use image::{RgbaImage, imageops};
-use project::{Art, Icon, Palette, Picture, Role, Shape, Skin};
+use image::{Rgba as Pixel, RgbaImage, imageops};
+use project::{Art, Icon, Paint, Palette, Picture, Role, Shape, Skin};
 
 use crate::brush::{ArtError, Brush};
 use crate::preset::Preset;
 use crate::sprite::Sprite;
-use crate::{KNOB_FRAMES, button, fader, knob, meter, plate, row};
+use crate::{KNOB_FRAMES, button, fader, item, knob, meter, plate, row};
 
 /// Размер образца при 100 %. Рисуется он вдвое крупнее, для чётких экранов.
 pub const SAMPLE_SIZE: (u32, u32) = (64, 28);
@@ -102,6 +102,14 @@ impl Sketch<'_> {
                 let (image, margins) = plate::plate(&brush, "normal");
                 let plate = Sprite::stretched(Format::Backdrop, image, margins);
                 center(canvas, &plate.frame(0, brush.width, brush.height), 0.5);
+            }
+            Shape::Item(_) => {
+                let brush = self.brush(56, 22, None);
+                let clip = item::draw(&brush, "normal", Paint::role(Role::Panel))?;
+                let color = Pixel(brush.color(Paint::role(Role::Accent)));
+                let mut whole = RgbaImage::from_pixel(brush.width, brush.height, color);
+                imageops::overlay(&mut whole, &clip.frame(0, brush.width, brush.height), 0, 0);
+                center(canvas, &whole, 0.5);
             }
             Shape::Row(_) => {
                 for (line, state) in ["on", "bypass"].into_iter().enumerate() {

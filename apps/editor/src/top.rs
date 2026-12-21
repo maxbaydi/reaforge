@@ -8,6 +8,7 @@ use crate::apply::{self, Applied, ApplyError};
 use crate::editor::{Notice, editor};
 use crate::files;
 use crate::icon::{self, IconButton};
+use crate::input::Input;
 use crate::messages;
 use crate::text::{LANGUAGE, Language, t};
 
@@ -49,14 +50,11 @@ pub fn Top(ready: bool) -> Element {
                     onclick: move |()| editor.redo(),
                 }
             }
-            input {
+            Input {
                 class: "title",
-                r#type: "text",
-                "aria-label": t("Имя темы", "Theme name"),
-                value: "{document.project().name}",
-                oninput: move |event| {
-                    editor.rename(event.value());
-                },
+                name: t("Имя темы", "Theme name"),
+                value: document.project().name.clone(),
+                oninput: move |name| editor.rename(name),
                 onchange: move |_| editor.finish(),
             }
             ApplyBar { ready }

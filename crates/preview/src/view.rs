@@ -8,6 +8,7 @@ use project::Scale;
 use theme_io::Font;
 
 use crate::gallery::{Shot, position};
+use crate::sample::Who;
 use crate::{Gallery, Piece, Rgba, sample};
 
 /// Стили предпросмотра: окно подключает их один раз. Картинки темы — отдельно,
@@ -35,6 +36,7 @@ pub fn PanelView(
     /// Состояния трека: от них зависят фон панели и индикаторы.
     #[props(default)]
     flags: BTreeSet<Flag>,
+    #[props(default)] who: Who,
 ) -> Element {
     let armed = flags.contains(&Flag::Armed);
     let frame = gallery.shot(Gallery::frame(panel, &flags));
@@ -53,6 +55,7 @@ pub fn PanelView(
                     fonts: fonts.clone(),
                     gallery: gallery.clone(),
                     armed,
+                    who,
                 }
             }
         }
@@ -74,7 +77,7 @@ pub fn Thumb(image: String, gallery: Gallery) -> Element {
     let (width, height) = match shot.format {
         Format::Groove(Axis::Horizontal) | Format::Row => (STRETCHED, shot.height),
         Format::Groove(Axis::Vertical) => (shot.width, STRETCHED),
-        Format::Backdrop | Format::Well => (STRETCHED, STRETCHED / 2.0),
+        Format::Backdrop | Format::Item | Format::Well => (STRETCHED, STRETCHED / 2.0),
         _ => (shot.width, shot.height),
     };
     rsx! {
@@ -82,6 +85,16 @@ pub fn Thumb(image: String, gallery: Gallery) -> Element {
             class: "rf-picture rf-image {kind} {shot.class}",
             style: "width:{width}px;height:{height}px",
         }
+    }
+}
+
+/// Картинка, растянутая на всё место под ней.
+#[component]
+pub fn Cover(image: String, gallery: Gallery) -> Element {
+    let shot = gallery.shot(&image);
+    let class = shot.map(|shot| shot.class.clone()).unwrap_or_default();
+    rsx! {
+        i { class: "rf-image {class}" }
     }
 }
 
@@ -93,6 +106,7 @@ fn PieceView(
     fonts: Vec<Font>,
     gallery: Gallery,
     armed: bool,
+    who: Who,
 ) -> Element {
     let area = piece.area;
     let size = (area.right - area.left, area.bottom - area.top);
@@ -131,7 +145,7 @@ fn PieceView(
             style.push_str(&text_style(&piece, &fonts, factor));
             let text = match &piece.caption {
                 Some(caption) => caption.clone(),
-                None => sample::text(panel, &piece.id).to_owned(),
+                None => sample::text(panel, &piece.id, who).to_owned(),
             };
             (
                 "rf-text",

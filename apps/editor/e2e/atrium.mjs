@@ -29,8 +29,8 @@ const SIZES = { "Высота трека: малая": 26, "Высота тре�
 
 /** Общие виды шаблона: что поменять в каждом. */
 const LOOKS = {
-  Кнопка: { Скругление: 4.5, Объём: 0.3, Тень: 0.8, "Размер знака": 0.58, "Толщина линий": 1.5 },
-  Транспорт: { Скругление: 7, Объём: 0.3, Тень: 1.2, "Размер знака": 0.44 },
+  Кнопка: { Скругление: 4.5, Объём: 0.3, Тень: 0.8, "Размер иконки": 0.58, "Толщина линий": 1.5 },
+  Транспорт: { Скругление: 7, Объём: 0.3, Тень: 1.2, "Размер иконки": 0.44 },
   Фейдер: {
     "Ширина жёлоба": 5,
     Движок: "Текст",
@@ -215,11 +215,11 @@ export async function build(page) {
   }
 
   await look("Транспорт", "status");
-  await button("Добавить вид").click();
+  await button("Добавить фон со скруглением").click();
   await button("Экран").click();
   await rename("Экран");
   await look("Треки", "volume");
-  await button("Сделать отдельным").click();
+  await button("Только здесь").click();
   await rename("Ползунок");
   await setAll(SLIDER);
   for (const [where, id, name] of WORN) {
@@ -264,9 +264,11 @@ export async function build(page) {
     }
   }
 
-  await button("Цвета окон").click();
+  await button("Клипы и цвета окон").click();
   for (const key of CLIPS) {
     await field("Найти цвет").fill(key);
+    // Пока поиск не сработал, строка клипа называется иначе.
+    await inspector.getByRole("heading", { name: "Клип", exact: true, level: 1 }).waitFor({ state: "hidden" });
     const row = inspector.locator(`[data-color=${key}]`);
     await paint((await row.locator(".swatch").getAttribute("aria-label")) ?? "", "Кнопки", row);
   }

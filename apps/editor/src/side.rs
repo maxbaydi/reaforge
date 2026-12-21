@@ -1,17 +1,19 @@
 //! Левая колонка: панели, слои показанной панели и список того, что можно
 //! добавить.
 
-use catalog::{Panel, Property};
+use catalog::Panel;
 use dioxus::prelude::*;
 use editing::New;
-use project::{Design, Props, Value};
+use project::Design;
 
 use crate::canvas::grab;
 use crate::colors::Areas;
 use crate::drag::{Action, ancestors};
 use crate::editor::editor;
+use crate::find::{Finder, Results};
 use crate::names;
 use crate::stage::Page;
+use crate::swap::Goal;
 use crate::text::t;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -22,63 +24,89 @@ enum Tab {
 
 #[component]
 pub fn Side() -> Element {
+    let sought = use_signal(String::new);
+    rsx! {
+        div { class: "side",
+            Finder { text: sought }
+            if sought.read().trim().is_empty() {
+                Navigation {}
+            } else {
+                Results { text: sought }
+            }
+        }
+    }
+}
+
+/// Панели, страницы и то, что лежит на открытой.
+#[component]
+fn Navigation() -> Element {
     let editor = editor();
     let mut tab = use_signal(|| Tab::Layers);
-    let (page, shown) = {
+    let (whole, page, shown) = {
         let stage = editor.stage.read();
-        (stage.page, stage.panel)
+        (stage.whole, stage.page, stage.panel)
     };
     let pages = [
         (Page::Buttons, t("Тулбар и кнопки", "Toolbar and buttons")),
-        (Page::Colors, t("Цвета окон", "Window colors")),
+        (
+            Page::Colors,
+            t("Клипы и цвета окон", "Clips and window colors"),
+        ),
     ];
     let tabs = [
         (Tab::Layers, t("Слои", "Layers")),
         (Tab::Add, t("Добавить", "Add")),
     ];
     rsx! {
-        div { class: "side",
-            nav { class: "panels", "aria-label": t("Панели", "Panels"),
-                for panel in Panel::ALL {
-                    button {
-                        key: "{panel:?}",
-                        "aria-current": if page == Page::Panel && panel == shown { "page" },
-                        onclick: move |_| editor.show(panel),
-                        {names::panel(panel)}
-                    }
+        nav { class: "panels", "aria-label": t("Панели", "Panels"),
+            button {
+                "aria-current": if whole { "page" },
+                onclick: move |_| editor.show_whole(),
+                {t("Всё окно", "Whole window")}
+            }
+            for panel in Panel::ALL {
+                button {
+                    key: "{panel:?}",
+                    "aria-current": if !whole && page == Page::Panel && panel == shown { "page" },
+                    onclick: move |_| editor.show(panel),
+                    {names::panel(panel)}
                 }
-                for (known , name) in pages {
+            }
+            for (known , name) in pages {
+                button {
+                    key: "{name}",
+                    "aria-current": if !whole && known == page { "page" },
+                    onclick: move |_| editor.show_page(known),
+                    {name}
+                }
+            }
+        }
+        if page == Page::Colors {
+            Areas {}
+        }
+        if page == Page::Panel {
+            // На общем холсте список панелей не говорит, чьи это слои.
+            if whole {
+                h2 { class: "whose", {names::panel(shown)} }
+            }
+            div { class: "tabs", role: "tablist",
+                for (known , name) in tabs {
                     button {
                         key: "{name}",
-                        "aria-current": if known == page { "page" },
-                        onclick: move |_| editor.open_page(known),
+                        role: "tab",
+                        "aria-selected": "{tab() == known}",
+                        onclick: move |_| tab.set(known),
                         {name}
                     }
                 }
             }
-            if page == Page::Colors {
-                Areas {}
-            }
-            if page == Page::Panel {
-                div { class: "tabs", role: "tablist",
-                    for (known , name) in tabs {
-                        button {
-                            key: "{name}",
-                            role: "tab",
-                            "aria-selected": "{tab() == known}",
-                            onclick: move |_| tab.set(known),
-                            {name}
-                        }
-                    }
-                }
-                match tab() {
-                    Tab::Layers => rsx! {
-                        Layers {}
-                    },
-                    Tab::Add => rsx! {
-                        Additions {}
-                    },
-                }
+            match tab() {
+                Tab::Layers => rsx! {
+                    Layers {}
+                },
+                Tab::Add => rsx! {
+                    Additions {}
+                },
             }
         }
     }
@@ -149,6 +177,15 @@ fn Layers() -> Element {
                         class: "name",
                         "data-layer": "{row.id}",
                         "aria-pressed": "{selection.contains(&row.id)}",
+                        oncontextmenu: {
+                            let id = row.id.clone();
+                            move |event| {
+                                if !editor.selection.peek().contains(&id) {
+                                    editor.select(vec![id.clone()]);
+                                }
+                                editor.open_menu(&event, Some(Goal::Element(panel, id.clone())));
+                            }
+                        },
                         onclick: {
                             let id = row.id.clone();
                             move |event: MouseEvent| pick(&id, event.modifiers().shift() || event.modifiers().ctrl())
@@ -195,11 +232,7 @@ fn Eye(id: String, shown: bool) -> Element {
             title: name,
             "aria-label": name,
             "aria-pressed": "{shown}",
-            onclick: move |_| {
-                let view = editor.view.peek().clone();
-                let props = Props::from([(Property::Visible, Value::Flag(!shown))]);
-                editor.change_design(|design| editing::write_visible(design, &id, &view, props));
-            },
+            onclick: move |_| editor.set_visible(std::slice::from_ref(&id), !shown),
         }
     }
 }

@@ -1,23 +1,36 @@
 //! Окно редактора целиком.
 
+use dioxus::html::HasFileData;
 use dioxus::prelude::*;
 use project::Role;
 
 use crate::buttons::Buttons;
 use crate::canvas::{Canvas, Shield, follow};
-use crate::colors::{ColorList, ColorsPage};
+use crate::colors::ColorList;
 use crate::editor::{Notice, Tab, use_editor};
 use crate::files::{self, Questions, use_files};
 use crate::inspector::Inspector;
 use crate::keys::use_keys;
 use crate::look::Look;
+use crate::menu::ContextMenu;
 use crate::messages;
+use crate::mock::ColorsPage;
 use crate::show::Show;
 use crate::side::Side;
 use crate::stage::Page;
+use crate::swap::Invitation;
 use crate::text::t;
 use crate::theme::Theme;
 use crate::top::Top;
+use crate::whole::Whole;
+
+/// Прокручивает холст к выбранному элементу, кнопке или цвету.
+const REVEAL: &str = r#"
+const place = document.querySelector(".stage :is([data-selected], .window-button[aria-pressed=true], .spot[data-chosen=true])");
+place?.scrollIntoView({ block: "center", inline: "nearest" });
+"#;
+/// Поля общего холста слева и справа, в точках экрана.
+const MARGINS: f32 = 32.0;
 
 #[component]
 pub fn App() -> Element {
@@ -39,7 +52,7 @@ pub fn App() -> Element {
 
     let problems = use_memo(move || {
         let document = editor.document.read();
-        let faults = editor.board.read().as_ref().err().cloned();
+        let faults = editor.boards.read().as_ref().err().cloned();
         let faults = faults.unwrap_or_default();
         let mut problems: Vec<String> = faults
             .iter()
@@ -53,12 +66,28 @@ pub fn App() -> Element {
     });
     let mut tab = editor.tab;
     let page = use_memo(move || editor.stage.read().page);
-    let tabs = [
-        (Tab::Properties, t("Свойства", "Properties")),
-        (Tab::Look, t("Вид", "Look")),
-        (Tab::Theme, t("Тема", "Theme")),
-        (Tab::Show, t("Показ", "View")),
-    ];
+    let whole = use_memo(move || editor.stage.read().whole);
+    // Найденное поиском может быть за краем холста.
+    use_effect(move || {
+        if (editor.reveal)() {
+            document::eval(REVEAL);
+            editor.reveal.set(false);
+        }
+    });
+    let look = (Tab::Look, t("Вид", "Look"));
+    let theme = (Tab::Theme, t("Тема", "Theme"));
+    let show = (Tab::Show, t("Показ", "View"));
+    // На странице только то, что к ней относится.
+    let tabs = match page() {
+        Page::Panel => vec![
+            look,
+            (Tab::Properties, t("Свойства", "Properties")),
+            theme,
+            show,
+        ],
+        Page::Buttons => vec![look, theme, show],
+        Page::Colors => vec![(Tab::Properties, t("Цвета", "Colors")), theme],
+    };
 
     rsx! {
         div {
@@ -68,21 +97,48 @@ pub fn App() -> Element {
             onpointermove: |event| follow(&event),
             onpointerup: move |_| editor.release(),
             onpointercancel: move |_| editor.cancel(),
+            // Файлы из проводника. Пока открыт вопрос, их не принимаем.
+            ondragover: move |_| {
+                if !*editor.files.peek() && editor.question.peek().is_none() {
+                    editor.files.set(true);
+                }
+            },
+            ondrop: move |event| {
+                event.prevent_default();
+                editor.files.set(false);
+                let goal = editor.over.take();
+                if editor.question.peek().is_none() {
+                    let paths = event.files().iter().map(|file| file.path()).collect();
+                    editor.accept(paths, goal);
+                }
+            },
             if let Ok(gallery) = editor.gallery.read().as_ref() {
-                style { {gallery.style().to_owned()} }
+                for (index , style) in gallery.styles().iter().enumerate() {
+                    style { key: "{index}", {style.clone()} }
+                }
             }
             Top { ready: problems.read().is_empty() }
             Side {}
-            main { class: "stage", "data-testid": "stage",
+            main {
+                class: "stage",
+                "data-testid": "stage",
+                onresize: move |event| {
+                    if let Ok(size) = event.get_content_box_size() {
+                        editor.measure(size.width as f32 - MARGINS);
+                    }
+                },
                 if problems.read().is_empty() {
-                    match page() {
-                        Page::Panel => rsx! {
+                    match (whole(), page()) {
+                        (true, _) => rsx! {
+                            Whole {}
+                        },
+                        (_, Page::Panel) => rsx! {
                             Canvas {}
                         },
-                        Page::Buttons => rsx! {
+                        (_, Page::Buttons) => rsx! {
                             Buttons {}
                         },
-                        Page::Colors => rsx! {
+                        (_, Page::Colors) => rsx! {
                             ColorsPage {}
                         },
                     }
@@ -112,16 +168,8 @@ pub fn App() -> Element {
                 div { class: "sections",
                     match tab() {
                         Tab::Properties => match page() {
-                            Page::Panel => rsx! {
+                            Page::Panel | Page::Buttons => rsx! {
                                 Inspector {}
-                            },
-                            Page::Buttons => rsx! {
-                                p { class: "hint",
-                                    {t(
-                                        "Место этих кнопок задаёт REAPER. Их знаки и цвета — во вкладке «Вид».",
-                                        "REAPER places these buttons. Their signs and colors are on the “Look” tab.",
-                                    )}
-                                }
                             },
                             Page::Colors => rsx! {
                                 ColorList {}
@@ -140,6 +188,8 @@ pub fn App() -> Element {
                 }
             }
             Shield {}
+            Invitation {}
+            ContextMenu {}
             Questions {}
         }
     }

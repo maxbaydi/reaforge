@@ -104,7 +104,8 @@ fn every_picture_has_the_shape_reaper_expects() {
                 Format::Strip(Axis::Horizontal) => assert_eq!(image.height() % 8, 0, "{name}"),
                 Format::Clip(Axis::Vertical) => assert_eq!(image.height() % 2, 0, "{name}"),
                 Format::Clip(Axis::Horizontal) => assert_eq!(image.width() % 2, 0, "{name}"),
-                Format::Backdrop | Format::Well | Format::Scrollbar => {}
+                // Клипы проверяет `items.rs`.
+                Format::Backdrop | Format::Item | Format::Well | Format::Scrollbar => {}
             }
         }
     }

@@ -30,6 +30,6 @@ pub use model::{
 pub use palette::{Palette, Role};
 pub use scale::Scale;
 pub use skin::{
-    ButtonSkin, FaderSkin, KnobSkin, MeterSkin, PlateSkin, RowSkin, Shape, Skin, SkinKind,
+    ButtonSkin, FaderSkin, ItemSkin, KnobSkin, MeterSkin, PlateSkin, RowSkin, Shape, Skin, SkinKind,
 };
 pub use value::{Paint, ParsePaintError, Value};

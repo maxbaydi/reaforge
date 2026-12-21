@@ -3,19 +3,18 @@
 use dioxus::prelude::*;
 
 use crate::drag::{Action, Drag, Keys, Outcome, Point, ancestors, covers};
-use crate::editor::Editor;
+use crate::editor::{Editor, Tab};
 
 impl Editor {
-    /// Сколько точек экрана занимает пиксель темы.
     fn zoom(&self) -> f32 {
-        let stage = self.stage.peek();
-        f32::from(stage.zoom) * stage.scale.factor()
+        self.stage.peek().magnification()
     }
 
     /// Элемент под точкой панели: верхний из тех, что не закрывают её целиком.
     fn hit(&self, (x, y): Point) -> Option<String> {
-        let (areas, view) = (self.areas.peek(), self.view.peek());
-        let pieces = self.pieces.peek();
+        // Панель могли открыть этим же нажатием: `read` считает её заново.
+        let (areas, view) = (self.areas.read(), self.view.read());
+        let pieces = self.pieces.read();
         let mut from_top = pieces.iter().rev();
         let hit = from_top.find(|piece| {
             areas.get(&piece.id).is_some_and(|area| {
@@ -32,6 +31,13 @@ impl Editor {
         let frame = self.frame.peek().clone()?;
         let place = frame.get_client_rect().await.ok()?;
         Some((place.origin.x as f32, place.origin.y as f32))
+    }
+
+    /// Элемент панели под точкой окна.
+    pub async fn element_at(self, (x, y): Point) -> Option<String> {
+        let origin = self.origin().await?;
+        let zoom = self.zoom();
+        self.hit(((x - origin.0) / zoom, (y - origin.1) / zoom))
     }
 
     fn begin(mut self, action: Action, origin: Point, start: Point) {
@@ -90,6 +96,10 @@ impl Editor {
                 ids = vec![pressed.clone()];
                 self.select(ids.clone());
             }
+            // Нажали на элемент — значит, хотят поменять его, а не всю тему.
+            if *self.tab.peek() == Tab::Theme {
+                self.tab.set(Tab::Look);
+            }
             if is_held {
                 self.begin(Action::Move { ids, pressed }, origin, start);
             }
@@ -141,6 +151,11 @@ impl Editor {
         match drag.action {
             // Щелчок по одному из выделенных оставляет только его.
             Action::Move { pressed, .. } if !drag.moved => self.select(vec![pressed]),
+            Action::Icon(sign) => {
+                if let Some(goal) = self.over.take() {
+                    self.drop_sign(&goal, &sign);
+                }
+            }
             Action::Create(new) => {
                 let (x, y) = drag.inside(drag.pointer);
                 let is_inside =
@@ -157,6 +172,7 @@ impl Editor {
     /// Бросает начатое перетаскивание и возвращает всё как было.
     pub fn cancel(mut self) {
         self.pressed.set(false);
+        self.over.set(None);
         if let Some(drag) = self.take_drag() {
             self.continue_design("drag", |design| *design = drag.design);
             self.finish();

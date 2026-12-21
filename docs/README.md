@@ -4,16 +4,22 @@
 |---|---|
 | [guide.md](guide.md) | Руководство: своя тема от начала до конца |
 | [plan.md](plan.md) | План продукта, архитектура и этапы |
-| [editor-window.md](editor-window.md) | Окно: предпросмотр темы и применение в REAPER |
+| [whole-canvas.md](whole-canvas.md) | Всё окно REAPER на одном холсте |
+| [input-fields.md](input-fields.md) | Поля ввода: набор без потери букв |
+| [quick-menu.md](quick-menu.md) | Меню по правой кнопке: частые цвета и настройки |
+| [find-elements.md](find-elements.md) | Поиск любой части темы по слову |
+| [replace-icons.md](replace-icons.md) | Замена иконок: из файла, перетаскиванием, целым набором |
+| [item-look.md](item-look.md) | Вид клипа: цвет, волна, скругление, просвет, место названия |
+| [editor-window.md](editor-window.md) | Предпросмотр одной панели и применение в REAPER |
 | [panel-editing.md](panel-editing.md) | Правка панелей мышью: элементы, группы, правила, макеты |
-| [theme-looks.md](theme-looks.md) | Вкладки «Вид» и «Тема»: палитра, виды, знаки, шрифты, параметры |
+| [theme-looks.md](theme-looks.md) | Вкладки «Вид» и «Тема»: главное и «Дополнительно», палитра, виды, шрифты |
 | [theme-library.md](theme-library.md) | Библиотека заготовок, каталог иконок, новая тема из готовой |
 | [showcase-theme.md](showcase-theme.md) | Показательная тема «Атриум» |
 | [theme-export.md](theme-export.md) | Тема одним файлом `.ReaperThemeZip` |
 | [window-colors.md](window-colors.md) | Цвета окон REAPER |
 | [project-files.md](project-files.md) | Открытие, сохранение, возврат правок, язык окна |
 | [theme-project.md](theme-project.md) | Проект темы: элементы, правила, макеты, группы |
-| [theme-art.md](theme-art.md) | Графика: палитра, виды, знаки и свои рисунки |
+| [theme-art.md](theme-art.md) | Графика: палитра, виды, иконки и свои рисунки |
 | [theme-compiler.md](theme-compiler.md) | Сборка проекта в файлы темы |
 | [element-catalog.md](element-catalog.md) | Справочник элементов панелей REAPER |
 | [walter-engine.md](walter-engine.md) | Расчёт раскладки темы |

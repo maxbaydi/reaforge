@@ -116,8 +116,11 @@ fn gallery_has_a_picture_for_every_button() {
                 let image = piece.image.as_deref().unwrap();
                 assert!(gallery.contains(image), "{panel:?} {image}");
             }
-            assert!(gallery.style().contains("data:image/png;base64,"));
-            assert!(!gallery.style().contains('<'), "стили не закроют свой тег");
+            assert!(gallery.styles().concat().contains("data:image/png;base64,"));
+            assert!(
+                !gallery.styles().concat().contains('<'),
+                "стили не закроют свой тег"
+            );
         }
     }
 }

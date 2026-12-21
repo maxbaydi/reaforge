@@ -16,6 +16,7 @@ pub const UNDO: &str = "M6 3L2.5 6.5 6 10M3 6.5h6.5a3.5 3.5 0 0 1 0 7H7";
 pub const RESET: &str = "M4.5 4.5l7 7M11.5 4.5l-7 7";
 pub const RENAME: &str = "M3 13l.7-3L11 2.7l2.3 2.3L6 12.3zM9.5 4.2l2.3 2.3";
 pub const ADD: &str = "M8 3v10M3 8h10";
+pub const LESS: &str = "M3 8h10";
 
 #[component]
 pub fn Icon(

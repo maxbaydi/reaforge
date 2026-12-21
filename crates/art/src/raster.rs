@@ -103,6 +103,15 @@ pub fn check(file: &File) -> Result<(), String> {
     Artwork::open(file).map(drop)
 }
 
+/// Нет ли у рисунка прозрачных мест. Знак закрашивается одним цветом, и от
+/// такого остался бы сплошной квадрат.
+pub fn is_solid(file: &File) -> bool {
+    match Artwork::open(file) {
+        Ok(Artwork::Raster(pixmap)) => pixmap.pixels().iter().all(|dot| dot.is_opaque()),
+        _ => false,
+    }
+}
+
 fn parse(svg: &str) -> Result<Tree, String> {
     let resolvers = Resolvers {
         // Рисунок темы не должен читать другие файлы компьютера.

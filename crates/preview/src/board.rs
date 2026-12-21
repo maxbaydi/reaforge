@@ -1,6 +1,7 @@
 //! Раскладка панели: какие элементы видны, где стоят и чем закрашены.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use catalog::{Flag, Kind, Operator, Panel, Property};
 use compiler::Compiler;
@@ -29,6 +30,8 @@ pub struct State {
     pub parameters: BTreeMap<String, i32>,
     /// Показать кнопки включёнными.
     pub lit: bool,
+    /// Элементы, которые включены и без `lit`.
+    pub on: &'static [&'static str],
 }
 
 impl State {
@@ -40,6 +43,7 @@ impl State {
             track_color: Color::new(0, 0, 0),
             parameters: BTreeMap::new(),
             lit: false,
+            on: &[],
         }
     }
 }
@@ -72,6 +76,7 @@ pub struct TextLook {
     pub margins: [f32; 4],
 }
 
+#[derive(PartialEq)]
 struct Layer {
     id: String,
     kind: Kind,
@@ -86,6 +91,8 @@ pub struct Board {
     panel: Panel,
     scale: Scale,
     program: Program,
+    /// Текст, из которого собрана программа.
+    source: String,
     /// Снизу вверх.
     layers: Vec<Layer>,
 }
@@ -98,36 +105,18 @@ impl Board {
         scale: Scale,
     ) -> Result<Self, Vec<Problem>> {
         let source = Compiler::new(project)?.panel(panel, layout, scale);
-        let mut program = String::new();
-        for parameter in &project.parameters {
-            let (id, default) = (&parameter.id, parameter.default);
-            program.push_str(&format!("define_parameter {id} \"\" {default}\n"));
-        }
-        program.push_str(&source);
+        let source = with_parameters(project, &source);
+        Ok(Self::build(panel, scale, source, layers(project, panel)))
+    }
 
-        let elements = project.panels.get(&panel).map(|design| &design.elements);
-        let layers = elements
-            .into_iter()
-            .flatten()
-            .rev()
-            .filter_map(|element| {
-                let kind = catalog::kind(panel, &element.id).filter(|kind| kind.is_placed())?;
-                Some(Layer {
-                    id: element.id.clone(),
-                    kind,
-                    caption: element.custom.as_ref().map(|custom| custom.text.clone()),
-                    image: element
-                        .is_button()
-                        .then(|| catalog::custom_image(panel, &element.id)),
-                })
-            })
-            .collect();
-        Ok(Self {
+    fn build(panel: Panel, scale: Scale, source: String, layers: Vec<Layer>) -> Self {
+        Self {
             panel,
             scale,
-            program: Program::parse(&program),
+            program: Program::parse(&source),
+            source,
             layers,
-        })
+        }
     }
 
     pub fn panel(&self) -> Panel {
@@ -236,6 +225,83 @@ impl Board {
     fn base(&self, output: &Output, state: &State) -> (f32, f32) {
         let size = output.get(&catalog::name(self.panel, "", "size"));
         size.map_or(self.screen_size(state), |size| (size[0], size[1]))
+    }
+}
+
+/// Раскладка панели вместе с параметрами темы, от которых она зависит.
+fn with_parameters(project: &Project, source: &str) -> String {
+    let mut program = String::new();
+    for parameter in &project.parameters {
+        let (id, default) = (&parameter.id, parameter.default);
+        program.push_str(&format!("define_parameter {id} \"\" {default}\n"));
+    }
+    program.push_str(source);
+    program
+}
+
+fn layers(project: &Project, panel: Panel) -> Vec<Layer> {
+    let elements = project.panels.get(&panel).map(|design| &design.elements);
+    let elements = elements.into_iter().flatten().rev();
+    let layers = elements.filter_map(|element| {
+        let kind = catalog::kind(panel, &element.id).filter(|kind| kind.is_placed())?;
+        let is_button = element.is_button();
+        Some(Layer {
+            id: element.id.clone(),
+            kind,
+            caption: element.custom.as_ref().map(|custom| custom.text.clone()),
+            image: is_button.then(|| catalog::custom_image(panel, &element.id)),
+        })
+    });
+    layers.collect()
+}
+
+/// Несколько собранных панелей. Копия стоит нескольких счётчиков; сравниваются
+/// они по происхождению: пересобранная панель — уже другая.
+#[derive(Clone, Default)]
+pub struct Boards(BTreeMap<Panel, Rc<Board>>);
+
+impl PartialEq for Boards {
+    fn eq(&self, other: &Self) -> bool {
+        let pairs = self.0.iter().zip(&other.0);
+        let mut pairs = pairs.map(|((a, old), (b, new))| a == b && Rc::ptr_eq(old, new));
+        self.0.len() == other.0.len() && pairs.all(|is_same| is_same)
+    }
+}
+
+impl std::fmt::Debug for Boards {
+    fn fmt(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result {
+        out.debug_set().entries(self.0.keys()).finish()
+    }
+}
+
+impl Boards {
+    /// Собирает панели проекта. Те, которых правка не коснулась, остаются
+    /// прежними: перерисовывать их не нужно.
+    pub fn renew<'a>(
+        &self,
+        project: &Project,
+        panels: &[Panel],
+        layout: impl Fn(Panel) -> Option<&'a str>,
+        scale: Scale,
+    ) -> Result<Self, Vec<Problem>> {
+        let compiler = Compiler::new(project)?;
+        let boards = panels.iter().map(|&panel| {
+            let source = compiler.panel(panel, layout(panel), scale);
+            let source = with_parameters(project, &source);
+            let layers = layers(project, panel);
+            let known = self.0.get(&panel).filter(|known| {
+                known.scale == scale && known.source == source && known.layers == layers
+            });
+            let board = known.cloned();
+            let board =
+                board.unwrap_or_else(|| Rc::new(Board::build(panel, scale, source, layers)));
+            (panel, board)
+        });
+        Ok(Self(boards.collect()))
+    }
+
+    pub fn get(&self, panel: Panel) -> Option<&Rc<Board>> {
+        self.0.get(&panel)
     }
 }
 

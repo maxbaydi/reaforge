@@ -6,6 +6,8 @@ use project::{Custom, Design, Flow};
 
 use crate::editor::editor;
 use crate::fields::{SelectField, TextField};
+use crate::input::Input;
+use crate::more::More;
 use crate::names;
 use crate::property::{HoldField, PropertyRow, Shown};
 use crate::rules::Rules;
@@ -43,6 +45,25 @@ impl Section {
             Self::Fader => t("Фейдер и ручка", "Fader and knob"),
             Self::List => t("Список", "List"),
             Self::Meter => t("Индикатор", "Meter"),
+        }
+    }
+
+    /// Заголовок для свойств, которые лежат под «Дополнительно».
+    fn rest_title(self) -> &'static str {
+        match self {
+            Self::Place => t("Привязка и растяжение", "Anchoring and stretching"),
+            Self::Text => t("Отступы текста", "Text margins"),
+            _ => self.title(),
+        }
+    }
+
+    /// Сколько первых свойств раздела — главные.
+    fn main(self) -> usize {
+        match self {
+            Self::Place => 5,
+            Self::Text => 3,
+            Self::Group | Self::Fader | Self::List => 1,
+            Self::Frame | Self::Meter => 0,
         }
     }
 
@@ -137,7 +158,8 @@ pub fn Inspector() -> Element {
     };
     rsx! {
         h1 { class: "subject", "{title}" }
-        if !known.is_empty() {
+        // Несколько элементов вместе только выравнивают и собирают.
+        if known.len() > 1 {
             Tools { ids: known.clone() }
         }
         if known.len() < 2 {
@@ -146,7 +168,7 @@ pub fn Inspector() -> Element {
     }
 }
 
-fn kind(design: &Design, panel: Panel, id: &str) -> Kind {
+pub fn kind(design: &Design, panel: Panel, id: &str) -> Kind {
     let is_group = design.groups.iter().any(|group| group.id == id);
     let element = match id {
         "" => Some(catalog::frame(panel).kind),
@@ -177,11 +199,27 @@ fn Properties(id: String, panel: Panel, design: Design) -> Element {
         // Выравнивание группы — вдоль неё; у текста и списка — внутри строки.
         _ => kind.accepts(property),
     };
-    let sections = Section::ALL.map(|section| {
-        let shown = section.properties().iter().copied();
-        let shown: Vec<Property> = shown.filter(|property| is_shown(*property)).collect();
-        (section, shown)
-    });
+    let sections = |is_main: bool| {
+        Section::ALL.map(|section| {
+            let (main, rest) = section.properties().split_at(section.main());
+            let part = if is_main { main } else { rest };
+            let shown = part.iter().copied();
+            let shown: Vec<Property> = shown.filter(|property| is_shown(*property)).collect();
+            (section, shown)
+        })
+    };
+    let row = |property: Property| {
+        rsx! {
+            PropertyRow {
+                key: "{property:?}",
+                id: id.clone(),
+                property,
+                is_inside,
+                is_track: panel.is_track(),
+                shown: Shown::new(style, &view, rule, property),
+            }
+        }
+    };
     let area = editor.areas.read().get(&id).filter(|_| !is_inside);
     let holds = area.filter(|_| kind.is_placed() && rule.is_none());
     rsx! {
@@ -192,14 +230,13 @@ fn Properties(id: String, panel: Panel, design: Design) -> Element {
             section {
                 label { class: "field",
                     span { {t("Имя группы", "Group name")} }
-                    input {
-                        r#type: "text",
-                        "aria-label": t("Имя группы", "Group name"),
+                    Input {
+                        name: t("Имя группы", "Group name"),
                         value: "{title}",
                         // Имя меняется целиком: недописанное может быть занято.
                         onchange: {
                             let id = id.clone();
-                            move |event| rename(&id, &event.value())
+                            move |name: String| rename(&id, &name)
                         },
                     }
                 }
@@ -222,35 +259,43 @@ fn Properties(id: String, panel: Panel, design: Design) -> Element {
                 }
             }
         }
-        for (section , properties) in sections {
+        for (section , properties) in sections(true) {
             if !properties.is_empty() {
                 section { key: "{section:?}",
                     h2 { {section.title()} }
                     for property in properties {
-                        PropertyRow {
-                            key: "{property:?}",
-                            id: id.clone(),
-                            property,
-                            is_inside,
-                            is_track: panel.is_track(),
-                            shown: Shown::new(style, &view, rule, property),
-                        }
+                        {row(property)}
                     }
-                    if section == Section::Place && let Some(area) = holds {
-                        for flow in [Flow::Row, Flow::Column] {
-                            HoldField {
-                                key: "{flow:?}",
-                                id: id.clone(),
-                                area,
-                                flow,
-                                hold: editing::hold(&design, &id, &view, flow),
+                }
+            }
+        }
+        More {
+            if !id.is_empty() {
+                Tools { ids: vec![id.clone()] }
+            }
+            for (section , properties) in sections(false) {
+                if !properties.is_empty() || section == Section::Place && holds.is_some() {
+                    section { key: "{section:?}",
+                        h2 { {section.rest_title()} }
+                        for property in properties {
+                            {row(property)}
+                        }
+                        if section == Section::Place && let Some(area) = holds {
+                            for flow in [Flow::Row, Flow::Column] {
+                                HoldField {
+                                    key: "{flow:?}",
+                                    id: id.clone(),
+                                    area,
+                                    flow,
+                                    hold: editing::hold(&design, &id, &view, flow),
+                                }
                             }
                         }
                     }
                 }
             }
+            Rules { id: id.clone(), rules: style.rules.clone() }
         }
-        Rules { id: id.clone(), rules: style.rules.clone() }
     }
 }
 

@@ -5,6 +5,22 @@
 
 use catalog::Panel;
 
+/// Трек, который показан: его название и номер.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Who {
+    pub name: &'static str,
+    pub number: &'static str,
+}
+
+impl Default for Who {
+    fn default() -> Self {
+        Self {
+            name: "Vocals",
+            number: "3",
+        }
+    }
+}
+
 /// Высота строки списка при 100 %, если тема её не задала.
 pub(crate) const ROW_HEIGHT: f32 = 18.0;
 /// Размер букв относительно высоты строки.
@@ -25,12 +41,12 @@ pub(crate) fn rows(id: &str) -> &'static [(&'static str, &'static str)] {
 }
 
 /// Текст, который REAPER показал бы в этом месте.
-pub(crate) fn text(panel: Panel, id: &str) -> &'static str {
+pub(crate) fn text(panel: Panel, id: &str, who: Who) -> &'static str {
     match id {
         "label" if panel.is_master() => "MASTER",
         "label" if panel == Panel::Envelope => "Volume",
-        "label" => "Vocals",
-        "trackidx" => "3",
+        "label" => who.name,
+        "trackidx" => who.number,
         "volume.label" => "-6.2dB",
         "pan.label" => "12%L",
         "width.label" => "100%W",

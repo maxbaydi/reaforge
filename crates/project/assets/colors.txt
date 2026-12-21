@@ -4,6 +4,9 @@
 #   panel             цвет палитры
 #   ground>text:20    от первого цвета ко второму на 20 %
 #   ink:accent        чёрный или белый — что лучше читается на этом цвете
+#   same:col_mi_bg    как у этого ключа, даже если тема его перекрасила
+#   ink-on:col_mi_bg  чёрный или белый — что лучше читается на цвете этого ключа
+#   between:a>b:30    от цвета ключа a к цвету ключа b на 30 %
 #   hue:200           насыщенный цвет с этим оттенком, 0–359
 #   #ff0000           постоянный цвет
 #   mode:0:0.5        режим наложения и непрозрачность, это не цвет
@@ -137,22 +140,22 @@ timesig_sel_bg = selected | Выбранная смена размера | Selec
 
 [items]
 col_mi_bg = accent>ground:42 | Клип | Item
-col_mi_bg2 = accent>ground:42 | Клип на чётном треке | Item on an even track
+col_mi_bg2 = same:col_mi_bg | Клип на чётном треке | Item on an even track
 col_tr1_itembgsel = accent>text-bright:18 | Выделенный клип | Selected item
-col_tr2_itembgsel = accent>text-bright:18 | Выделенный клип на чётном треке | Selected item on an even track
+col_tr2_itembgsel = same:col_tr1_itembgsel | Выделенный клип на чётном треке | Selected item on an even track
 itembg_drawmode = mode:0:1
-col_mi_label = ink:accent>ground:42 | Название клипа | Item name
-col_mi_label_sel = ink:accent>text-bright:18 | Название выделенного клипа | Selected item name
+col_mi_label = ink-on:col_mi_bg | Название клипа | Item name
+col_mi_label_sel = ink-on:col_tr1_itembgsel | Название выделенного клипа | Selected item name
 col_mi_label_float = text | Название над клипом | Name above the item
 col_mi_label_float_sel = text-bright | Название над выделенным клипом | Name above the selected item
 col_tr1_peaks = ground>accent:14 | Волна | Peaks
-col_tr2_peaks = ground>accent:14 | Волна на чётном треке | Peaks on an even track
+col_tr2_peaks = same:col_tr1_peaks | Волна на чётном треке | Peaks on an even track
 col_tr1_ps2 = ground>accent:8 | Волна выделенного клипа | Selected item peaks
-col_tr2_ps2 = ground>accent:8 | Волна выделенного клипа на чётном треке | Selected item peaks on an even track
-col_peaksedge = ground>accent:30 | Край волны | Peaks edge
-col_peaksedge2 = ground>accent:30 | Край волны на чётном треке | Peaks edge on an even track
-col_peaksedgesel = ground>accent:22 | Край волны выделенного клипа | Selected peaks edge
-col_peaksedgesel2 = ground>accent:22 | Край волны выделенного клипа на чётном треке | Selected peaks edge on an even track
+col_tr2_ps2 = same:col_tr1_ps2 | Волна выделенного клипа на чётном треке | Selected item peaks on an even track
+col_peaksedge = between:col_tr1_peaks>col_mi_bg:36 | Край волны | Peaks edge
+col_peaksedge2 = same:col_peaksedge | Край волны на чётном треке | Peaks edge on an even track
+col_peaksedgesel = between:col_tr1_ps2>col_tr1_itembgsel:16 | Край волны выделенного клипа | Selected peaks edge
+col_peaksedgesel2 = same:col_peaksedgesel | Край волны выделенного клипа на чётном треке | Selected peaks edge on an even track
 cc_chase_drawmode = mode:0:0.4
 col_peaksfade = monitor | Волна в кроссфейде | Crossfade peaks
 col_peaksfade2 = effects | Вторая волна в кроссфейде | Second crossfade peaks

@@ -1,23 +1,24 @@
 //! Общее состояние окна: проект, показ, выделение и действия над ними.
 
-use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use art::{ArtError, Plan};
-use catalog::Panel;
+use art::{ArtError, Slot};
+use catalog::{Panel, Property};
 use dioxus::prelude::*;
 use editing::{Areas, New, View};
 use library::Item;
-use preview::{Board, Gallery, Piece};
-use project::{Area, Design, Flow, Palette, Problem, Project, Scale};
+use preview::{Gallery, Piece};
+use project::{Area, Design, Flow, Palette, Project, Props, Value, color_key};
 use theme_io::Font;
 
 use crate::document::Document;
-use crate::drag::{Drag, Point, ancestors, covers};
+use crate::drag::{Action, Drag, Point, ancestors, covers};
 use crate::files::Question;
+use crate::menu::Menu;
+use crate::scene::{Built, Scene, own_slots, use_scene};
 use crate::settings;
 use crate::stage::{Page, Stage};
+use crate::swap::Goal;
 
 /// Сигналы копируются, поэтому состояние доступно в любом обработчике.
 #[derive(Clone, Copy, PartialEq)]
@@ -34,8 +35,10 @@ pub struct Editor {
     pub pressed: Signal<bool>,
     /// Панель на холсте.
     pub frame: Signal<Option<Rc<MountedData>>>,
-    pub board: Memo<Result<Compiled, Vec<Problem>>>,
+    pub boards: Memo<Built>,
     pub gallery: Memo<Result<Gallery, ArtError>>,
+    /// Картинки открытой панели или окон.
+    pub slots: Memo<Vec<Slot>>,
     pub view: Memo<View>,
     pub pieces: Memo<Vec<Piece>>,
     pub areas: Memo<Areas>,
@@ -52,6 +55,19 @@ pub struct Editor {
     pub library: Signal<Vec<Item>>,
     /// Что показано в списке цветов окон.
     pub search: Signal<Search>,
+    /// Поле поиска элементов.
+    pub finder: Signal<Option<Rc<MountedData>>>,
+    pub menu: Signal<Option<Menu>>,
+    /// Над окном держат файлы.
+    pub files: Signal<bool>,
+    /// Цель под иконкой или файлом, которые сейчас держат.
+    pub over: Signal<Option<Goal>>,
+    /// Показаны ли редкие настройки.
+    pub advanced: Signal<bool>,
+    /// Просьба показать выбранное, если оно за краем холста.
+    pub reveal: Signal<bool>,
+    /// Просьба открыть выбор иконки во вкладке «Вид».
+    pub wants_signs: Signal<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,120 +94,22 @@ pub enum Notice {
     Failure(String),
 }
 
-/// Собранная панель. Сравнивается по указателю: новая сборка — новое значение.
-#[derive(Clone)]
-pub struct Compiled(pub Rc<Board>);
-
-impl PartialEq for Compiled {
-    fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.0, &other.0)
-    }
-}
-
-/// Нарисованные картинки и всё, от чего они зависят.
-struct Drawn {
-    page: Page,
-    panel: Panel,
-    scale: Scale,
-    plan: Plan,
-    gallery: Result<Gallery, ArtError>,
-}
-
 pub fn use_editor(open: impl FnOnce() -> Document) -> Editor {
     let document = use_signal(open);
-    let stage = use_signal(|| Stage::new(document.peek().project()));
+    let stage = use_signal(|| {
+        let mut stage = Stage::new(document.peek().project());
+        stage.whole = !settings::load().single;
+        stage
+    });
     let drag: Signal<Option<Drag>> = use_signal(|| None);
-    let is_dragging = use_memo(move || drag.read().is_some());
-    let shown = use_memo(move || {
-        let stage = stage.read();
-        (stage.panel, stage.layout.clone(), stage.scale)
-    });
-    let page = use_memo(move || stage.read().page);
-    let board: Memo<Result<Compiled, Vec<Problem>>> = use_memo(move || {
-        let (panel, layout, scale) = shown();
-        let document = document.read();
-        let board = Board::new(document.project(), panel, layout.as_deref(), scale)?;
-        Ok(Compiled(Rc::new(board)))
-    });
-    let drawn: Rc<RefCell<Option<Drawn>>> = use_hook(Rc::default);
-    let gallery = use_memo(move || {
-        let (panel, _, scale) = shown();
-        let page = page();
-        let document = document.read();
-        let plan = match page {
-            Page::Buttons => Plan::for_windows(document.project()),
-            Page::Panel | Page::Colors => Plan::for_panel(document.project(), panel),
-        };
-        let mut drawn = drawn.borrow_mut();
-        let known = drawn
-            .as_ref()
-            .filter(|known| (known.page, known.panel, known.scale) == (page, panel, scale));
-        // Пока размер тянут мышью, окно растягивает готовые картинки.
-        if let Some(known) = known
-            && (is_dragging() || known.plan == plan)
-        {
-            return known.gallery.clone();
-        }
-        let gallery = Gallery::new(&plan, scale);
-        *drawn = Some(Drawn {
-            page,
-            panel,
-            scale,
-            plan,
-            gallery: gallery.clone(),
-        });
-        gallery
-    });
-    let view = use_memo(move || {
-        let stage = stage.read();
-        let mut state = stage.state().clone();
-        if stage.limits().width.is_none()
-            && let Ok(Compiled(board)) = board.read().as_ref()
-        {
-            // Ширину полосы микшера задаёт тема, REAPER её не меняет.
-            state.width = board.base_size(&state).0;
-        }
-        let document = document.read();
-        let known = document.project().parameters.iter();
-        let mut parameters: BTreeMap<String, i32> = known
-            .map(|parameter| (parameter.id.clone(), parameter.default))
-            .collect();
-        parameters.extend(state.parameters);
-        View {
-            layout: stage.layout.clone(),
-            width: state.width,
-            height: state.height,
-            flags: state.flags,
-            parameters,
-        }
-    });
-    let pieces = use_memo(move || {
-        let mut state = stage.read().state().clone();
-        state.width = view.read().width;
-        match board.read().as_ref() {
-            Ok(Compiled(board)) => board.arrange(&state),
-            Err(_) => Vec::new(),
-        }
-    });
-    let areas = use_memo(move || {
-        let factor = stage.read().scale.factor();
-        let pieces = pieces.read();
-        let places = pieces.iter().map(|piece| {
-            let mut area = piece.area;
-            for side in [
-                &mut area.left,
-                &mut area.top,
-                &mut area.right,
-                &mut area.bottom,
-            ] {
-                *side /= factor;
-            }
-            (piece.id.clone(), area)
-        });
-        let document = document.read();
-        let design = document.project().panels.get(&shown.read().0);
-        design.map_or_else(Areas::default, |design| Areas::new(design, places))
-    });
+    let Scene {
+        boards,
+        gallery,
+        slots,
+        view,
+        pieces,
+        areas,
+    } = use_scene(document, stage, drag);
     let editor = Editor {
         document,
         stage,
@@ -200,8 +118,9 @@ pub fn use_editor(open: impl FnOnce() -> Document) -> Editor {
         drag,
         pressed: use_signal(|| false),
         frame: use_signal(|| None),
-        board,
+        boards,
         gallery,
+        slots,
         view,
         pieces,
         areas,
@@ -209,14 +128,21 @@ pub fn use_editor(open: impl FnOnce() -> Document) -> Editor {
         fonts: use_memo(move || document.read().project().fonts.clone()),
         notice: use_signal(|| None),
         question: use_signal(|| None),
-        tab: use_signal(|| Tab::Properties),
+        tab: use_signal(|| Tab::Look),
         picture: use_signal(|| None),
         library: use_signal(|| settings::library().items()),
         search: use_signal(|| Search {
-            area: Area::Windows,
+            area: Area::Items,
             text: String::new(),
             key: None,
         }),
+        finder: use_signal(|| None),
+        menu: use_signal(|| None),
+        files: use_signal(|| false),
+        over: use_signal(|| None),
+        advanced: use_signal(|| settings::load().advanced),
+        reveal: use_signal(|| false),
+        wants_signs: use_signal(|| false),
     };
     use_context_provider(|| editor)
 }
@@ -248,7 +174,7 @@ impl Editor {
 
     /// Показывает проект с начала: прежние размеры и выделение не подходят.
     pub fn restart(mut self) {
-        let stage = Stage::new(self.document.peek().project());
+        let stage = self.stage.peek().restart(self.document.peek().project());
         self.stage.set(stage);
         self.select(Vec::new());
     }
@@ -259,19 +185,95 @@ impl Editor {
             .edit("name", |project| project.name = name);
     }
 
-    pub fn show(mut self, panel: Panel) {
-        self.stage.write().show(panel);
+    /// Показывает всё окно REAPER сразу.
+    pub fn show_whole(self) {
+        self.turn(true);
+    }
+
+    /// Меняет холст и запоминает выбор.
+    fn turn(mut self, whole: bool) {
+        if self.stage.peek().whole != whole {
+            self.stage.write().whole = whole;
+            settings::change(|settings| settings.single = !whole);
+        }
+    }
+
+    /// Показывает одну панель крупно.
+    pub fn show(self, panel: Panel) {
+        self.turn(false);
+        self.focus(panel, 0);
         self.select(Vec::new());
     }
 
-    /// Открывает страницу, на которой нет панели.
-    pub fn open_page(mut self, page: Page) {
-        self.stage.write().page = page;
+    /// Показывает одну страницу, на которой нет панели.
+    pub fn show_page(self, page: Page) {
+        self.turn(false);
+        self.focus_page(page);
         self.select(Vec::new());
+    }
+
+    /// Открывает панель для правки, не меняя холст.
+    pub fn focus(mut self, panel: Panel, example: usize) {
+        let (page, known, is_open) = {
+            let stage = self.stage.peek();
+            (stage.page, stage.panel, stage.is_open(panel, example))
+        };
+        if is_open {
+            return;
+        }
+        self.stage.write().open(panel, example);
+        // На другом треке выбран тот же элемент, на другой панели — ничего.
+        if (page, known) != (Page::Panel, panel) {
+            self.select(Vec::new());
+        }
+        if page == Page::Colors && *self.tab.peek() == Tab::Properties {
+            self.tab.set(Tab::Look);
+        }
+    }
+
+    /// Открывает для правки кнопки или цвета окон.
+    pub fn focus_page(mut self, page: Page) {
+        if self.stage.peek().page != page {
+            self.stage.write().page = page;
+            self.select(Vec::new());
+        }
         self.tab.set(match page {
-            Page::Buttons => Tab::Look,
-            _ => Tab::Properties,
+            Page::Colors => Tab::Properties,
+            Page::Panel | Page::Buttons => Tab::Look,
         });
+    }
+
+    /// Выбирает кнопку вне панелей.
+    pub fn focus_button(mut self, image: &str) {
+        self.focus_page(Page::Buttons);
+        self.picture.set(Some(image.to_owned()));
+    }
+
+    /// Выбирает цвет окон.
+    pub fn focus_color(mut self, key: &'static str) {
+        self.focus_page(Page::Colors);
+        let mut search = self.search.write();
+        search.text.clear();
+        search.key = Some(key);
+        if let Some(known) = color_key(key) {
+            search.area = known.area;
+        }
+    }
+
+    /// Окно программы изменило ширину холста.
+    pub fn measure(mut self, room: f32) {
+        let room = room.floor();
+        if self.stage.peek().room != room {
+            self.stage.write().room = room;
+        }
+    }
+
+    /// Картинки другой панели холста.
+    pub fn slots_of(&self, panel: Panel) -> Vec<Slot> {
+        match self.gallery.read().as_ref() {
+            Ok(gallery) => own_slots(gallery, self.document.read().project(), Some(panel)),
+            Err(_) => Vec::new(),
+        }
     }
 
     pub fn select(mut self, ids: Vec<String>) {
@@ -402,6 +404,24 @@ impl Editor {
             }
         });
         self.select(groups.into_iter().flat_map(|group| group.items).collect());
+    }
+
+    /// Скрывает или показывает элементы при том виде панели, который открыт.
+    pub fn set_visible(self, ids: &[String], shown: bool) {
+        let view = self.view.peek().clone();
+        self.change_design(|design| {
+            for id in ids {
+                let props = Props::from([(Property::Visible, Value::Flag(shown))]);
+                editing::write_visible(design, id, &view, props);
+            }
+        });
+    }
+
+    /// Несут ли сейчас мышью иконку.
+    pub fn has_icon(&self) -> bool {
+        let drag = self.drag.read();
+        let is_icon = |drag: &Drag| drag.moved && matches!(drag.action, Action::Icon(_));
+        drag.as_ref().is_some_and(is_icon)
     }
 
     pub fn select_all(self) {

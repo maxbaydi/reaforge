@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+art = { workspace = true }
 project = { workspace = true }
 theme-io = { workspace = true }
 serde = { workspace = true }
@@ -16,7 +17,6 @@ thiserror = "2.0.21"
 ureq = { version = "3.6.0", default-features = false, features = ["gzip", "native-tls", "win-system-proxy"] }
 
 [dev-dependencies]
-art = { workspace = true }
 tempfile = "3.27.0"
 
 [lints]

@@ -31,5 +31,9 @@
   {"names": ["Панель", "Panel"], "skin": {"plate": {}}},
   {"names": ["Экран", "Display"], "skin": {"plate": {"radius": 5, "face": "field", "border-width": 1, "relief": 0.6, "sunken": true}}},
   {"names": ["Карточка", "Card"], "skin": {"plate": {"radius": 6, "inset": 1, "face": "panel-raised", "border-width": 1, "relief": 0.4}}},
-  {"names": ["Гладкая", "Plain"], "skin": {"plate": {"relief": 0}}}
+  {"names": ["Гладкая", "Plain"], "skin": {"plate": {"relief": 0}}},
+  {"names": ["Прямоугольный", "Square"], "skin": {"item": {}}},
+  {"names": ["Скруглённый", "Round"], "skin": {"item": {"radius": 5}}},
+  {"names": ["Объёмный", "Raised"], "skin": {"item": {"radius": 5, "relief": 0.45}}},
+  {"names": ["В рамке", "Framed"], "skin": {"item": {"radius": 3, "border": "ground", "border-width": 1, "relief": 0.35}}}
 ]

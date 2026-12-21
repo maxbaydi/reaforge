@@ -24,6 +24,7 @@ pub enum Shape {
     Meter(MeterSkin),
     Row(RowSkin),
     Plate(PlateSkin),
+    Item(ItemSkin),
 }
 
 /// Вид одного рода.
@@ -54,6 +55,26 @@ macro_rules! skin_kind {
     };
 }
 
+impl Shape {
+    /// Главный цвет вида: первое, что хочется перекрасить. У клипа его нет — цвет
+    /// клипа задают трек и цвета окон.
+    pub fn main_paint(&self) -> Option<Paint> {
+        self.clone().main_paint_mut().copied()
+    }
+
+    pub fn main_paint_mut(&mut self) -> Option<&mut Paint> {
+        match self {
+            Self::Button(skin) => Some(&mut skin.face),
+            Self::Fader(skin) => Some(&mut skin.thumb),
+            Self::Knob(skin) => Some(&mut skin.body),
+            Self::Meter(skin) => Some(&mut skin.low),
+            Self::Row(skin) => Some(&mut skin.on),
+            Self::Plate(skin) => Some(&mut skin.face),
+            Self::Item(_) => None,
+        }
+    }
+}
+
 skin_kind! {
     ButtonSkin is Button with face, ink, border;
     FaderSkin is Fader with groove, thumb, border, mark;
@@ -61,6 +82,7 @@ skin_kind! {
     MeterSkin is Meter with low, mid, high, background, armed;
     RowSkin is Row with on, bypass, offline, empty;
     PlateSkin is Plate with face, border;
+    ItemSkin is Item with border, selected;
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -280,6 +302,34 @@ impl PlateSkin {
         match state.ends_with("selected") {
             true => Paint::role(Role::Selected),
             false => self.face,
+        }
+    }
+}
+
+/// Клип в аранжировке. Его цвет задают трек и цвета окон, вид ложится сверху.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct ItemSkin {
+    pub radius: f32,
+    /// Просвет вокруг клипа: он отделяет соседние клипы и дорожки.
+    pub gap: f32,
+    pub border: Paint,
+    pub border_width: f32,
+    /// Рамка выделенного клипа.
+    pub selected: Paint,
+    /// Насколько заметен объём: светлее сверху, темнее снизу.
+    pub relief: f32,
+}
+
+impl Default for ItemSkin {
+    fn default() -> Self {
+        Self {
+            radius: 0.0,
+            gap: 0.0,
+            border: Paint::role(Role::Ground),
+            border_width: 0.0,
+            selected: Paint::role(Role::TextBright),
+            relief: 0.0,
         }
     }
 }

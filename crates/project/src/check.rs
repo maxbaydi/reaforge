@@ -378,6 +378,7 @@ pub fn suits(shape: &Shape, format: Format) -> bool {
         Shape::Meter(_) => matches!(format, Format::Strip(_) | Format::Clip(_) | Format::Well),
         Shape::Row(_) => format == Format::Row,
         Shape::Plate(_) => format == Format::Backdrop,
+        Shape::Item(_) => format == Format::Item,
     }
 }
 

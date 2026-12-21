@@ -55,7 +55,7 @@ impl Paint {
         }
     }
 
-    pub fn role(role: Role) -> Self {
+    pub const fn role(role: Role) -> Self {
         Self::Role {
             role,
             alpha: OPAQUE,

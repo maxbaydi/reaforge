@@ -5,7 +5,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
+use std::num::NonZero;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 
 use art::{ArtError, KNOB_FRAMES, Plan, Slot, Sprite, png};
 use base64::prelude::{BASE64_STANDARD, Engine};
@@ -26,7 +29,7 @@ pub struct Gallery(Rc<Inner>);
 #[derive(Debug)]
 struct Inner {
     slots: Vec<Slot>,
-    style: String,
+    styles: Vec<String>,
     shots: BTreeMap<String, Shot>,
 }
 
@@ -50,33 +53,25 @@ impl PartialEq for Gallery {
 
 impl Gallery {
     pub fn new(plan: &Plan, scale: Scale) -> Result<Self, ArtError> {
-        let mut style = String::new();
+        let slots = plan.slots().to_vec();
+        let mut styles = Vec::with_capacity(slots.len());
         let mut shots = BTreeMap::new();
-        for (index, slot) in plan.slots().iter().enumerate() {
-            let sprite = plan.sprite(slot, scale)?;
-            let class = format!("rf-i{index}");
-            let _ = write!(style, ".{class}{{{}}}", declarations(slot, &sprite));
-            let (width, height) = sprite.cell(0).dimensions();
-            let shot = Shot {
-                class,
-                format: sprite.format,
-                width: width as f32,
-                height: height as f32,
-                margins: sprite.margins,
-            };
+        for (slot, drawn) in slots.iter().zip(draw(plan, scale)) {
+            let (style, shot) = drawn?;
+            styles.push(style);
             shots.insert(slot.image.clone(), shot);
         }
-        let slots = plan.slots().to_vec();
         Ok(Self(Rc::new(Inner {
             slots,
-            style,
+            styles,
             shots,
         })))
     }
 
-    /// Стили с картинками: окно держит их в отдельном теге.
-    pub fn style(&self) -> &str {
-        &self.0.style
+    /// Стили с картинками, по одному на каждую из [`slots`](Self::slots): окно
+    /// держит их в отдельных тегах и обновляет только изменившиеся.
+    pub fn styles(&self) -> &[String] {
+        &self.0.styles
     }
 
     /// Что нарисовано и для каких элементов.
@@ -104,6 +99,52 @@ impl Gallery {
     }
 }
 
+/// Рисует картинки плана во все ядра процессора: иначе ползунок, который меняет
+/// вид всех кнопок сразу, отставал бы от мыши.
+fn draw(plan: &Plan, scale: Scale) -> Vec<Result<(String, Shot), ArtError>> {
+    let slots = plan.slots();
+    let workers = thread::available_parallelism().map_or(1, NonZero::get);
+    let next = AtomicUsize::new(0);
+    // Картинки разной сложности, поэтому следующую берёт тот, кто освободился.
+    let work = || {
+        let mut drawn = Vec::new();
+        loop {
+            let index = next.fetch_add(1, Ordering::Relaxed);
+            let Some(slot) = slots.get(index) else {
+                return drawn;
+            };
+            drawn.push((index, shot(plan, index, slot, scale)));
+        }
+    };
+    let mut drawn: Vec<_> = thread::scope(|scope| {
+        let workers = workers.min(slots.len());
+        let threads: Vec<_> = (0..workers).map(|_| scope.spawn(work)).collect();
+        let parts = threads.into_iter().flat_map(|thread| match thread.join() {
+            Ok(part) => part,
+            Err(panic) => std::panic::resume_unwind(panic),
+        });
+        parts.collect()
+    });
+    drawn.sort_by_key(|(index, _)| *index);
+    drawn.into_iter().map(|(_, drawn)| drawn).collect()
+}
+
+/// Стиль картинки и её место в нём.
+fn shot(plan: &Plan, index: usize, slot: &Slot, scale: Scale) -> Result<(String, Shot), ArtError> {
+    let sprite = plan.sprite(slot, scale)?;
+    let class = format!("rf-i{index}");
+    let style = format!(".{class}{{{}}}", declarations(slot, &sprite));
+    let (width, height) = sprite.cell(0).dimensions();
+    let shot = Shot {
+        class,
+        format: sprite.format,
+        width: width as f32,
+        height: height as f32,
+        margins: sprite.margins,
+    };
+    Ok((style, shot))
+}
+
 /// Кадры, которые нужны окну: имя переменной CSS и номер.
 fn frames(slot: &Slot) -> Vec<(&'static str, u32)> {
     match slot.format {
@@ -119,6 +160,7 @@ fn frames(slot: &Slot) -> Vec<(&'static str, u32)> {
         | Format::Thumb(_)
         | Format::Clip(_)
         | Format::Backdrop
+        | Format::Item
         | Format::Well
         | Format::Scrollbar => {
             vec![("normal", 0)]

@@ -5,13 +5,16 @@ use dioxus::prelude::*;
 use library::{Found, IconError, Iconify};
 use project::{Glyph, Icon};
 
+use crate::canvas::grab;
+use crate::drag::Action;
 use crate::editor::{Notice, editor};
 use crate::fields::{Choice, TextField};
-use crate::files;
+use crate::input::Input;
 use crate::look::change;
 use crate::messages;
 use crate::settings;
 use crate::signs;
+use crate::swap::Sign;
 use crate::text::t;
 
 /// Знак на картинках. Внешний `None` — у картинок он разный, внутренний — его
@@ -19,7 +22,14 @@ use crate::text::t;
 #[component]
 pub fn GlyphField(images: Vec<String>, value: Option<Option<Glyph>>) -> Element {
     let mut open = use_signal(|| false);
-    let name = t("Знак", "Sign");
+    let mut wanted = editor().wants_signs;
+    use_effect(move || {
+        if wanted() {
+            open.set(true);
+            wanted.set(false);
+        }
+    });
+    let name = t("Иконка", "Icon");
     let shown = match &value {
         None => t("разные", "mixed").to_owned(),
         Some(None) => t("Общий", "Common").to_owned(),
@@ -73,31 +83,18 @@ fn Glyphs(images: Vec<String>, value: Option<Glyph>) -> Element {
     };
     let own = {
         let images = images.clone();
-        move |_| {
-            let images = images.clone();
-            async move {
-                let Some((name, file)) = files::pick_picture(editor).await else {
-                    return;
-                };
-                editor.change(|project| {
-                    let glyph = Glyph::File(project.art.add_file(&name, file));
-                    editing::change_pictures(project, &images, |picture| {
-                        picture.glyph = Some(glyph.clone());
-                    });
-                });
-            }
-        }
+        move |_| editor.ask_sign(images.clone())
     };
     rsx! {
         div { class: "glyphs",
             div { class: "choices",
                 Choice {
-                    name: t("Общий знак", "Common sign"),
+                    name: t("Обычная иконка", "Usual icon"),
                     chosen: value.is_none(),
                     onclick: move |_| common(None),
                 }
                 Choice {
-                    name: t("Без знака", "No sign"),
+                    name: t("Без иконки", "No icon"),
                     chosen: value == Some(Glyph::None),
                     onclick: move |_| none(Some(Glyph::None)),
                 }
@@ -112,11 +109,13 @@ fn Glyphs(images: Vec<String>, value: Option<Glyph>) -> Element {
                         title: signs::icon(icon),
                         "aria-label": signs::icon(icon),
                         "aria-pressed": "{value == Some(Glyph::Icon(icon))}",
+                        // Иконку можно и отнести мышью на любую кнопку.
+                        onpointerdown: move |event| grab(&event, Action::Icon(Sign::Builtin(icon))),
                         onclick: {
                             let choose = builtin.clone();
                             move |_| choose(Some(Glyph::Icon(icon)))
                         },
-                        dangerous_inner_html: art::icon_svg(icon),
+                        SignPicture { sign: Sign::Builtin(icon) }
                     }
                 }
             }
@@ -156,13 +155,12 @@ fn Search(images: Vec<String>) -> Element {
     };
     rsx! {
         div { class: "find",
-            input {
-                r#type: "text",
-                "aria-label": name,
+            Input {
+                name,
                 placeholder: name,
-                value: "{words}",
-                oninput: move |event| words.set(event.value()),
-                onkeydown: move |event| async move {
+                value: words(),
+                oninput: move |text| words.set(text),
+                onkeydown: move |event: KeyboardEvent| async move {
                     if event.key() == Key::Enter {
                         start().await;
                     }
@@ -201,27 +199,44 @@ fn Search(images: Vec<String>) -> Element {
 #[component]
 fn FoundIcon(icon: Found, images: Vec<String>) -> Element {
     let editor = editor();
-    // Чужая разметка показывается картинкой: сценарии в ней не выполняются.
-    let data = BASE64_STANDARD.encode(icon.file.bytes());
     let title = format!("{} — {}", icon.id, icon.credit.license);
+    let id = icon.id.clone();
+    let sign = Sign::Found(icon);
+    let carried = sign.clone();
     rsx! {
         button {
             title: "{title}",
-            "aria-label": "{icon.id}",
-            onclick: move |_| {
-                editor
-                    .change(|project| {
-                        let glyph = Glyph::File(icon.put(&mut project.art));
-                        editing::change_pictures(
-                            project,
-                            &images,
-                            |picture| {
-                                picture.glyph = Some(glyph.clone());
-                            },
-                        );
-                    });
+            "aria-label": "{id}",
+            onpointerdown: move |event| grab(&event, Action::Icon(carried.clone())),
+            onclick: {
+                let sign = sign.clone();
+                move |_| editor.change_sign(&images, &sign)
             },
-            i { style: "--drawing:url(data:image/svg+xml;base64,{data})" }
+            SignPicture { sign: sign.clone() }
         }
+    }
+}
+
+/// Рисунок иконки цветом текста.
+#[component]
+pub fn SignPicture(sign: Sign) -> Element {
+    let file = match &sign {
+        Sign::Builtin(icon) => {
+            return rsx! {
+                span { class: "sign", dangerous_inner_html: art::icon_svg(*icon) }
+            };
+        }
+        Sign::Found(found) => &found.file,
+        Sign::Own(_, file) => file,
+    };
+    // Чужая разметка показывается картинкой: сценарии в ней не выполняются.
+    let kind = if file.svg().is_some() {
+        "svg+xml"
+    } else {
+        "png"
+    };
+    let data = BASE64_STANDARD.encode(file.bytes());
+    rsx! {
+        i { class: "sign", style: "--drawing:url(data:image/{kind};base64,{data})" }
     }
 }

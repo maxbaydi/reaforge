@@ -24,4 +24,6 @@ pub use flag::{Flag, Operator, Test};
 pub use format::{Axis, Format};
 pub use panel::Panel;
 pub use property::{Property, Unit};
-pub use windows::{FOLDER_INDENT, HIDPI, SCROLLBAR, Window, WindowImage, window_images};
+pub use windows::{
+    FOLDER_INDENT, HIDPI, ITEM_IMAGES, SCROLLBAR, Window, WindowImage, window_images,
+};

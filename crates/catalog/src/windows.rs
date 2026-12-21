@@ -34,10 +34,12 @@ pub struct WindowImage {
     pub height: f32,
 }
 
-/// Полосы прокрутки всех окон.
 /// Отступ трека внутри папки: начало, середина и конец. Без этих картинок REAPER
 /// рисует свои.
 pub const FOLDER_INDENT: [&str; 3] = ["folder_start", "folder_indent", "folder_end"];
+/// Клип в аранжировке: состояние и имя картинки.
+pub const ITEM_IMAGES: [(&str, &str); 2] = [("normal", "item_bg"), ("selected", "item_bg_sel")];
+/// Полосы прокрутки всех окон.
 pub const SCROLLBAR: &str = "scrollbar";
 /// Окончание имени крупной картинки для клипов.
 pub const HIDPI: &str = "_hidpi";

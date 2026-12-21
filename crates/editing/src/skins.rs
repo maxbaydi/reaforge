@@ -1,7 +1,7 @@
 //! Виды и картинки темы.
 
 use catalog::{Format, window_images};
-use project::{Picture, Project, Shape, Skin, suits};
+use project::{Paint, Picture, PlateSkin, Project, Shape, Skin, suits};
 
 /// Вид, которым рисуется картинка: свой, вид её окна или общий. У фонов общего
 /// вида нет: пластину каждому выбирают отдельно.
@@ -91,6 +91,65 @@ pub fn rename_skin(project: &mut Project, old: &str, new: &str) -> bool {
         }
     }
     true
+}
+
+/// Рисуется ли этим видом что-то кроме этих картинок. Первый вид рода — общий:
+/// он действует везде, где не выбран другой.
+pub fn is_shared(project: &Project, id: &str, images: &[String]) -> bool {
+    let art = &project.art;
+    let Some(skin) = art.skins.iter().find(|skin| skin.id == id) else {
+        return false;
+    };
+    let kind = std::mem::discriminant(&skin.shape);
+    let mut kin = art.skins.iter();
+    let first = kin.find(|known| std::mem::discriminant(&known.shape) == kind);
+    let is_plate = matches!(skin.shape, Shape::Plate(_));
+    let is_common = !is_plate && first.is_some_and(|first| first.id == id);
+    let mut others = art.images.iter();
+    let has_others = others
+        .any(|(image, picture)| picture.skin.as_deref() == Some(id) && !images.contains(image));
+    is_common || has_others || art.windows.values().any(|known| known == id)
+}
+
+/// Красит картинки, не трогая остальных: если вид общий, у этих появляется своя
+/// копия. Фону без пластины достаётся новая, с именем `plate`.
+pub fn paint(project: &mut Project, images: &[String], format: Format, plate: &str, paint: Paint) {
+    let Some(image) = images.first() else {
+        return;
+    };
+    let known = skin_for(project, image, format).map(|skin| skin.id.clone());
+    let id = match known {
+        Some(id) if !is_shared(project, &id, images) => Some(id),
+        Some(_) => own_skin(project, images, format),
+        None if format == Format::Backdrop => {
+            let shape = Shape::Plate(PlateSkin::default());
+            Some(add_skin(project, images, plate, shape))
+        }
+        None => None,
+    };
+    let mut skins = project.art.skins.iter_mut();
+    let skin = skins.find(|skin| Some(&skin.id) == id.as_ref());
+    if let Some(place) = skin.and_then(|skin| skin.shape.main_paint_mut()) {
+        *place = paint;
+    }
+}
+
+/// Делает этот вид общим: прежний общий становится таким же, а отдельная копия
+/// уходит.
+pub fn spread_skin(project: &mut Project, id: &str) {
+    let skins = &project.art.skins;
+    let Some(own) = skins.iter().find(|skin| skin.id == id).cloned() else {
+        return;
+    };
+    let kind = std::mem::discriminant(&own.shape);
+    let mut kin = project.art.skins.iter_mut();
+    let common = kin.find(|skin| std::mem::discriminant(&skin.shape) == kind);
+    // Пластины общими не бывают.
+    let is_plate = matches!(own.shape, Shape::Plate(_));
+    if let Some(common) = common.filter(|common| common.id != id && !is_plate) {
+        common.shape = own.shape;
+        remove_skin(project, id);
+    }
 }
 
 /// Удаляет вид. Картинки, которые им рисовались, получают общий.

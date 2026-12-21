@@ -6,9 +6,10 @@ use editing::{Hold, Target};
 use project::{Flow, Style, Value};
 
 use crate::editor::editor;
-use crate::fields::{CheckField, NumberField, PaintField, SelectField, Source};
+use crate::fields::{CheckField, NumberField, SelectField, Source};
 use crate::icon::{self, IconButton};
 use crate::names;
+use crate::paint::PaintField;
 use crate::text::t;
 
 /// Значение свойства и его источник.
