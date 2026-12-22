@@ -1,5 +1,7 @@
 //! Свой цвет: код на виду, площадка насыщенности и яркости, оттенок.
 
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use dioxus::prelude::*;
 use theme_io::Color;
 
@@ -63,15 +65,26 @@ impl Tone {
     }
 }
 
+/// Сколько полей с кодом уже открыто: по номеру название находит свой код.
+static FIELDS: AtomicU32 = AtomicU32::new(0);
+
 /// Цвет без прозрачности: образец, который открывает площадку, и код.
 #[component]
 pub fn ColorField(name: String, value: Color, onchange: EventHandler<Color>) -> Element {
     let editor = editor();
     let mut open = use_signal(|| false);
+    let id = use_hook(|| format!("code-{}", FIELDS.fetch_add(1, Ordering::Relaxed)));
     let choose = t("выбрать цвет", "choose a color");
+    // Код заменяют целиком: щелчок по названию выделяет его весь.
+    let select = {
+        let id = id.clone();
+        move |_| {
+            document::eval(&format!(r#"document.getElementById("{id}").select()"#));
+        }
+    };
     rsx! {
         div { class: "field color",
-            span { "{name}" }
+            label { r#for: "{id}", onclick: select, "{name}" }
             div { class: "code",
                 button {
                     "aria-label": "{name}: {choose}",
@@ -81,6 +94,7 @@ pub fn ColorField(name: String, value: Color, onchange: EventHandler<Color>) -> 
                 }
                 Input {
                     kind: Kind::Color,
+                    id: "{id}",
                     name: "{name}",
                     value: "{value}",
                     oninput: move |text: String| {

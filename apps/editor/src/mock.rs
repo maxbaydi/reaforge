@@ -11,7 +11,7 @@ use theme_io::Color;
 use crate::buttons::WindowButton;
 use crate::colors::key_name;
 use crate::editor::editor;
-use crate::midi::MidiEditor;
+use crate::midi::{MidiEditor, MidiModes};
 use crate::signs;
 use crate::stage::Page;
 use crate::swap::Goal;
@@ -413,6 +413,7 @@ pub fn ColorsPage() -> Element {
                 DockTabs { chosen: "MIDI", other: "Mixer" }
                 MidiEditor {}
                 Files {}
+                MidiModes {}
                 Spot { of: "col_trans_bg", class: "status",
                     Spot { of: "col_trans_fg", class: "word", ink: true, "3.1.00  [Playing]" }
                     Spot { of: "col_vuintcol", class: "meter",

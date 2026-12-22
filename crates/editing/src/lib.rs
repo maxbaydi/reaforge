@@ -30,7 +30,7 @@ pub use place::{Grip, Hold, Side, attach, hold, resizable, resize, shift};
 pub use scale::{scale_shown, set_scale};
 pub use skins::{
     add_skin, change_pictures, is_shared, own_skin, paint, paint_all, remove_skin, rename_skin,
-    skin_for, spread_skin,
+    skin_for, spread_skin, wear_skin,
 };
 pub use snap::{Line, Snapped, snap};
 pub use style::{Target, add_rule, clear, origin, read, style, style_mut, write, write_visible};

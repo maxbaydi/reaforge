@@ -10,6 +10,7 @@ use crate::editor::{Notice, editor};
 use crate::fields::Choice;
 use crate::icon::{self, Icon, IconButton};
 use crate::input::Input;
+use crate::looks::{ThemeLooks, has_choice};
 use crate::settings;
 use crate::shape::{QuickSettings, Settings, change};
 use crate::text::t;
@@ -43,12 +44,24 @@ pub fn SkinBasics(format: Format, images: Vec<String>) -> Element {
 pub fn SkinDetails(format: Format, images: Vec<String>) -> Element {
     let editor = editor();
     let document = editor.document.read();
-    let Some(skin) = editing::skin_for(document.project(), &images[0], format).cloned() else {
-        return rsx! {};
+    let project = document.project();
+    let Some(skin) = editing::skin_for(project, &images[0], format).cloned() else {
+        // Фон без вида можно нарисовать пластиной, которая в теме уже есть.
+        let has_choice = has_choice(project, format);
+        return rsx! {
+            if has_choice {
+                section {
+                    h2 { {t("Вид", "Look")} }
+                    ThemeLooks { format, images }
+                }
+            }
+        };
     };
     rsx! {
         section {
-            Head { skin: skin.clone() }
+            Head { skin: skin.clone(),
+                ThemeLooks { format, images }
+            }
         }
         section {
             Settings { skin, is_main: false }
@@ -241,9 +254,10 @@ pub fn SkinList(
     }
 }
 
-/// Имя вида, его удаление и копия в библиотеку.
+/// Имя вида, его удаление и копия в библиотеку. Под заголовком — то, чем этот вид
+/// можно сменить.
 #[component]
-fn Head(skin: Skin) -> Element {
+fn Head(skin: Skin, children: Element) -> Element {
     let editor = editor();
     let id = skin.id.clone();
     let document = editor.document.read();
@@ -268,6 +282,7 @@ fn Head(skin: Skin) -> Element {
                 }
             }
         }
+        {children}
         Rename { id: id.clone() }
         div { class: "choices",
             button { onclick: move |_| keep(&skin.id, Part::Skin(skin.shape.clone())),
@@ -345,7 +360,7 @@ fn Preset(skin: Skin, item: Item) -> Element {
 
 /// Кнопка, на которой вид нарисован в цветах темы.
 #[component]
-fn Sample(
+pub fn Sample(
     name: String,
     shape: Shape,
     chosen: bool,

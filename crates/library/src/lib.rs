@@ -13,7 +13,7 @@ mod store;
 
 pub use iconify::{Found, ICONIFY, IconError, Iconify};
 pub use own::{OWN, Purpose, Sorted, sort_out, words};
-pub use showcase::showcase;
+pub use showcase::{showcase, studio};
 pub use signs::{SIGN_SETS, SignSet, Signs};
 pub use snapshot::palette_of;
 pub use store::{Item, Library, Part};

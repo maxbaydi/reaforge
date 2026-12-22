@@ -42,6 +42,8 @@ describe("вторая тема из первой", () => {
   const picture = (selector) =>
     page.locator(selector).first().evaluate((node) => getComputedStyle(node).getPropertyValue("--normal"));
   const piece = (id) => `[data-testid=stage] [data-id="${id}"]`;
+  /** Образцы видов темы, которыми можно нарисовать выбранное. */
+  const looks = () => page.locator(".inspector .looks");
   const until = async (check, message) => {
     for (let attempt = 0; attempt < 60; attempt += 1) {
       if (await check()) return;
@@ -117,6 +119,40 @@ describe("вторая тема из первой", () => {
     await until(async () => (await field("Скругление, ползунок").inputValue()) === "9", "ползунок отстал");
   });
 
+  test("вид темы выбирается по образцу", async () => {
+    // У мьюта теперь отдельный вид: соло надевает его одним щелчком.
+    await page.locator(piece("solo")).click();
+    const sample = (name) => looks().getByRole("button", { name, exact: true });
+    const pressed = (name) => sample(name).getAttribute("aria-pressed");
+    await sample("Кнопка 2").locator("img").waitFor();
+    assert.equal(await pressed("Кнопка"), "true");
+    const common = await picture(piece("solo"));
+    await sample("Кнопка 2").click();
+    await until(async () => (await pressed("Кнопка 2")) === "true", "вид не выбран");
+    assert.notEqual(await picture(piece("solo")), common);
+    assert.equal(await page.locator(".inspector select[aria-label=Вид]").count(), 0, "списка имён больше нет");
+    await sample("Кнопка").click();
+    await until(async () => (await picture(piece("solo"))) === common, "общий вид не вернулся");
+    assert.equal(await pressed("Кнопка"), "true");
+    // Вид, сделанный для фейдера трека, надевается на фейдер микшера.
+    const panels = page.getByRole("navigation", { name: "Панели" });
+    const subject = (name) => page.locator(".inspector h1.subject", { hasText: name }).waitFor();
+    await page.locator(piece("volume")).click();
+    await subject("Громкость");
+    assert.equal(await looks().count(), 0, "вид у фейдеров один: выбирать не из чего");
+    await button("Только здесь").click();
+    await sample("Фейдер 2").waitFor();
+    await panels.getByRole("button", { name: "Микшер", exact: true }).click();
+    await page.locator(piece("volume")).click();
+    await subject("Громкость");
+    assert.equal(await pressed("Фейдер"), "true");
+    await sample("Фейдер 2").click();
+    await until(async () => (await pressed("Фейдер 2")) === "true", "фейдер не выбран");
+    await undo();
+    await undo();
+    await panels.getByRole("button", { name: "Треки", exact: true }).click();
+  });
+
   test("фон панели получает свою пластину", async () => {
     const frame = () => picture("[data-testid=stage] .rf-frame");
     // Щелчок по пустому месту панели снимает выделение.
@@ -130,7 +166,7 @@ describe("вторая тема из первой", () => {
     await until(async () => (await frame()) !== before, "фон прежний");
     const card = await frame();
     // Остальные состояния остались с прежней пластиной.
-    await field("Вид").selectOption({ label: "Панель" });
+    await looks().getByRole("button", { name: "Панель", exact: true }).click();
     await until(async () => (await frame()) === before, "прежняя пластина не вернулась");
     await undo();
     await until(async () => (await frame()) === card, "отмена не вернула пластину");

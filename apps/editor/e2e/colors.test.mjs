@@ -71,6 +71,23 @@ describe("свой цвет", () => {
     await undo();
   });
 
+  test("щелчок по названию цвета выделяет код: его сразу заменяют набором", async () => {
+    const before = await field("Акцент").inputValue();
+    await inspector().locator(".field.color").getByText("Акцент", { exact: true }).click();
+    await until(
+      () =>
+        field("Акцент").evaluate(
+          (node) => node === document.activeElement && node.selectionEnd - node.selectionStart === node.value.length,
+        ),
+      "код не выделен",
+    );
+    await page.keyboard.type("#10a0f0", { delay: 20 });
+    assert.equal(await field("Акцент").inputValue(), "#10a0f0");
+    await page.keyboard.press("Enter");
+    await undo();
+    await shows("Акцент", before);
+  });
+
   test("цвет выбирается мышью на площадке", async () => {
     const before = await field("Панель").inputValue();
     await field("Панель").fill("#406080");

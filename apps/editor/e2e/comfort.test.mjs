@@ -47,7 +47,7 @@ describe("удобство окна", () => {
   test("основы новой темы видно до выбора, Esc закрывает окно", async () => {
     await button("Новый").click();
     await dialog().waitFor();
-    for (const name of ["Из шаблона", "Атриум", "Из открытой темы"]) {
+    for (const name of ["Из шаблона", "Атриум", "Студия", "Из открытой темы"]) {
       const strip = dialog().getByRole("button", { name, exact: true }).locator(".strip i");
       assert.ok((await strip.count()) > 4, `у основы «${name}» не видно цветов`);
     }

@@ -1,4 +1,4 @@
-//! Готовые темы — шаблон и показательная — на языке пользователя.
+//! Готовые темы — шаблон, «Атриум» и «Студия» — на языке пользователя.
 //!
 //! Имена групп, макетов, видов и параметров видны в окне, а макеты и параметры —
 //! ещё и в самом REAPER, поэтому они переводятся сразу.
@@ -9,12 +9,13 @@ use project::Project;
 
 use crate::text::t;
 
-const ENGLISH: [(&str, &str); 27] = [
+const ENGLISH: [(&str, &str); 29] = [
     ("Без рамки", "Borderless"),
     ("Громкость", "Volume row"),
     ("Запись", "Recording row"),
     ("Значение", "Value"),
     ("Индикатор", "Meter"),
+    ("Клип", "Clip"),
     ("Кнопка", "Button"),
     ("Кнопки", "Buttons"),
     ("Компактный", "Compact"),
@@ -34,6 +35,7 @@ const ENGLISH: [(&str, &str); 27] = [
     ("Строка", "Row"),
     ("Строки", "Rows"),
     ("Темп", "Tempo row"),
+    ("Тонкий фейдер", "Thin fader"),
     ("Транспорт", "Transport"),
     ("Тулбар", "Toolbar"),
     ("Узкий", "Narrow"),
@@ -44,6 +46,7 @@ const ENGLISH: [(&str, &str); 27] = [
 /// Имена самих тем.
 const STARTER: &str = "New theme";
 const SHOWCASE: &str = "Atrium";
+const STUDIO: &str = "Studio";
 
 pub fn starter() -> Project {
     let project = Project::starter();
@@ -53,6 +56,11 @@ pub fn starter() -> Project {
 pub fn showcase() -> Project {
     let project = library::showcase();
     t::<fn(Project) -> Project>(identity, |project| english(project, SHOWCASE))(project)
+}
+
+pub fn studio() -> Project {
+    let project = library::studio();
+    t::<fn(Project) -> Project>(identity, |project| english(project, STUDIO))(project)
 }
 
 fn english(mut project: Project, name: &str) -> Project {
@@ -80,6 +88,7 @@ mod tests {
     fn english_themes_are_the_same_without_russian_names() {
         check(Project::starter());
         check(library::showcase());
+        check(library::studio());
     }
 
     fn check(russian: Project) {

@@ -1,5 +1,6 @@
 // Рецепт показательной темы «Атриум»: что нажать в окне, чтобы получить её из
 // стартового шаблона.
+import { recipe } from "./recipe.mjs";
 
 /** Цвета палитры: название в окне и значение. */
 const PALETTE = {
@@ -158,49 +159,7 @@ const CLIPS = ["col_mi_bg", "col_mi_bg2"];
 
 /** Собирает тему в открытом окне. */
 export async function build(page) {
-  const inspector = page.locator(".inspector");
-  const button = (name) => page.getByRole("button", { name, exact: true });
-  const tab = (name) => page.getByRole("tab", { name, exact: true }).click();
-  const field = (name) => inspector.getByLabel(name, { exact: true });
-  /** Панель без выделения: щелчок по её имени снимает его. */
-  const panels = page.getByRole("navigation", { name: "Панели" });
-  const panel = (name) => panels.getByRole("button", { name, exact: true }).click();
-  const layer = async (id) => {
-    await page.locator(`.layers [data-layer="${id}"]`).click();
-  };
-
-  /** Цвет палитры, если нужно — с непрозрачностью от 0 до 1. */
-  const paint = async (name, value, place = inspector) => {
-    const [color, opacity] = [value].flat();
-    const swatch = place.getByRole("button", { name, exact: true }).first();
-    await swatch.click();
-    const colors = place.locator(".colors");
-    await colors.getByRole("button", { name: color, exact: true }).click();
-    if (opacity !== undefined) {
-      const percent = String(Math.round(opacity * 100));
-      await colors.getByLabel("Непрозрачность", { exact: true }).fill(percent);
-    }
-    await swatch.click();
-    await colors.waitFor({ state: "detached" });
-  };
-  const set = async (name, value) => {
-    if (typeof value === "boolean") return field(name).setChecked(value);
-    if (typeof value === "number") return field(name).fill(String(value));
-    return paint(name, value);
-  };
-  const setAll = async (values) => {
-    for (const [name, value] of Object.entries(values)) await set(name, value);
-  };
-  const rename = async (name) => {
-    await field("Имя вида").fill(name);
-    await field("Имя вида").press("Enter");
-    await inspector.getByRole("heading", { name: `Вид «${name}»` }).waitFor();
-  };
-  const look = async (where, id) => {
-    await panel(where);
-    await layer(id);
-    await tab("Вид");
-  };
+  const { button, tab, field, panel, layer, paint, set, setAll, rename, look, common, wear, windowColor } = recipe(page);
 
   await page.getByLabel("Имя темы").fill("Атриум");
   await tab("Тема");
@@ -210,10 +169,8 @@ export async function build(page) {
   await tab("Вид");
   await panel("Треки");
   await tab("Вид");
-  const looks = inspector.locator("section", { hasText: "Виды темы" });
   for (const [name, values] of Object.entries(LOOKS)) {
-    await looks.getByRole("button", { name, exact: true }).click();
-    await inspector.getByRole("heading", { name: `Вид «${name}»` }).waitFor();
+    await common(name);
     await setAll(values);
   }
 
@@ -227,7 +184,7 @@ export async function build(page) {
   await setAll(SLIDER);
   for (const [where, id, name] of WORN) {
     await look(where, id);
-    await field("Вид").selectOption({ label: name });
+    await wear(name);
     if (id !== "extmixer.position") continue;
     await button("Выделено").click();
     await paint("Свой цвет фона", "Поля");
@@ -268,11 +225,5 @@ export async function build(page) {
   }
 
   await button("Клипы и цвета окон").click();
-  for (const key of CLIPS) {
-    await field("Найти цвет").fill(key);
-    // Пока поиск не сработал, строка клипа называется иначе.
-    await inspector.getByRole("heading", { name: "Клип", exact: true, level: 1 }).waitFor({ state: "hidden" });
-    const row = inspector.locator(`[data-color=${key}]`);
-    await paint((await row.locator(".swatch").getAttribute("aria-label")) ?? "", "Кнопки", row);
-  }
+  for (const key of CLIPS) await windowColor(key, "Кнопки");
 }

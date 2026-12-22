@@ -66,6 +66,32 @@ pub fn own_skin(project: &mut Project, images: &[String], format: Format) -> Opt
     Some(id)
 }
 
+/// Рисует картинки видом, который в теме уже есть. `None` возвращает вид, который
+/// действует без выбора, а с фона снимает пластину. Вид, действующий и так, в
+/// проект не пишется; неподходящий ничего не меняет.
+pub fn wear_skin(project: &mut Project, images: &[String], format: Format, id: Option<&str>) {
+    let skins = &project.art.skins;
+    let fits = |id| {
+        let mut skins = skins.iter();
+        skins.any(|skin| skin.id == id && suits(&skin.shape, format))
+    };
+    if id.is_some_and(|id| !fits(id)) {
+        return;
+    }
+    change_pictures(project, images, |picture| picture.skin = None);
+    let Some(id) = id else {
+        return;
+    };
+    let is_chosen = |image: &&String| {
+        let known = skin_for(project, image, format);
+        known.is_none_or(|skin| skin.id != id)
+    };
+    let chosen: Vec<String> = images.iter().filter(is_chosen).cloned().collect();
+    change_pictures(project, &chosen, |picture| {
+        picture.skin = Some(id.to_owned());
+    });
+}
+
 fn free_name(project: &Project, stem: &str) -> String {
     let stem = stem.trim_end_matches(|c: char| c.is_ascii_digit()).trim();
     let names = (2..).map(|number| format!("{stem} {number}"));

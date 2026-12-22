@@ -2,7 +2,7 @@
 
 **Статус:** active
 **Модули:** `apps/editor/src/` — `layers.rs`, `side.rs`, `drag.rs` (`Action::Layer`), `mouse.rs`, `canvas.rs`; `crates/editing/src/groups.rs` (`put`, `drop_spot`)
-**Тесты:** `apps/editor/e2e/layers.test.mjs`, `crates/editing/tests/structure.rs`; `npm test`, `cargo test -p editing`
+**Тесты:** `apps/editor/e2e/` — `layers.test.mjs`, `layers.mjs` (перенос строк мышью, им же пользуется рецепт [«Студии»](studio-theme.md)); `crates/editing/tests/structure.rs`; `npm test`, `cargo test -p editing`
 
 ## Назначение
 Показывает, что лежит на панели и в каком порядке, и даёт поменять порядок перетаскиванием строк: переставить ряды, переложить элемент в другой ряд или вынести из ряда.

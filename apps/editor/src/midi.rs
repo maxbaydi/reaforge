@@ -4,7 +4,9 @@
 use dioxus::prelude::*;
 
 use crate::buttons::WindowButton;
+use crate::midi_list::MidiList;
 use crate::mock::{Scrollbar, Spot};
+use crate::score::MidiScore;
 
 /// Кнопки тулбара редактора MIDI.
 pub const MIDI_TOOLBAR: [&str; 10] = [
@@ -24,22 +26,22 @@ pub const MIDI_TOOLBAR: [&str; 10] = [
 const TOP: u8 = 67;
 const ROWS: u8 = 14;
 /// До с подписью: над её нижним краем проходит граница октавы.
-const MIDDLE_C: u8 = 60;
+pub const MIDDLE_C: u8 = 60;
 const SHARPS: [u8; 5] = [1, 3, 6, 8, 10];
 /// Ширина чёрной клавиши в процентах клавиатуры.
 const BLACK_KEY: f32 = 58.0;
 
 /// Такты на экране и доли такта: сетка стоит на каждой восьмой.
-const BARS: u8 = 3;
-const FIRST_BAR: u8 = 2;
-const BEATS: u8 = 4;
-const STEPS_IN_BEAT: u8 = 2;
-const STEPS: u8 = BARS * BEATS * STEPS_IN_BEAT;
+pub const BARS: u8 = 3;
+pub const FIRST_BAR: u8 = 2;
+pub const BEATS: u8 = 4;
+pub const STEPS_IN_BEAT: u8 = 2;
+pub const STEPS: u8 = BARS * BEATS * STEPS_IN_BEAT;
 /// Часть экрана слева от начала клипа, в процентах.
 const OUTSIDE: f32 = 4.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum State {
+pub enum State {
     Plain,
     Selected,
     Muted,
@@ -57,12 +59,12 @@ impl State {
 }
 
 /// Нота: высота, начало и длина в восьмых, сила нажатия в процентах.
-struct Note {
-    pitch: u8,
-    start: u8,
-    length: u8,
-    velocity: u8,
-    state: State,
+pub struct Note {
+    pub pitch: u8,
+    pub start: u8,
+    pub length: u8,
+    pub velocity: u8,
+    pub state: State,
 }
 
 const fn note(pitch: u8, start: u8, velocity: u8, state: State) -> Note {
@@ -75,7 +77,7 @@ const fn note(pitch: u8, start: u8, velocity: u8, state: State) -> Note {
     }
 }
 
-const NOTES: [Note; 12] = [
+pub const NOTES: [Note; 12] = [
     note(55, 0, 72, State::Plain),
     note(57, 2, 64, State::Plain),
     note(59, 4, 80, State::Plain),
@@ -90,10 +92,10 @@ const NOTES: [Note; 12] = [
     note(55, 22, 74, State::Plain),
 ];
 /// Выделение времени и курсор правки, в восьмых.
-const SELECTION: (f32, f32) = (9.0, 13.0);
-const CURSOR: f32 = 7.0;
+pub const SELECTION: (f32, f32) = (9.0, 13.0);
+pub const CURSOR: f32 = 7.0;
 
-fn is_sharp(pitch: u8) -> bool {
+pub fn is_sharp(pitch: u8) -> bool {
     SHARPS.contains(&(pitch % 12))
 }
 
@@ -157,6 +159,17 @@ pub fn MidiEditor() -> Element {
                 Spot { of: "col_main_text2", class: "word", ink: true, "Color:" }
                 i { "Velocity" }
             }
+        }
+    }
+}
+
+/// Два других вида редактора MIDI рядом: список событий и ноты.
+#[component]
+pub fn MidiModes() -> Element {
+    rsx! {
+        div { class: "midi-modes",
+            MidiList {}
+            MidiScore {}
         }
     }
 }

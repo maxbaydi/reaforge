@@ -229,39 +229,8 @@ fn Pictures(slots: Vec<Slot>) -> Element {
     let is_same = slots.iter().all(|slot| slot.format == format);
     let is_button = is_same && format == Format::Button;
     let has_face = is_button || is_same && matches!(format, Format::Row | Format::Backdrop);
-    let skins: Vec<String> = project
-        .art
-        .skins
-        .iter()
-        .filter(|skin| slots.iter().all(|slot| suits(&skin.shape, slot.format)))
-        .map(|skin| skin.id.clone())
-        .collect();
-    let none = match format {
-        Format::Backdrop => t("Без вида", "No look"),
-        _ => t("Общий", "Common"),
-    };
-    let options = std::iter::once(none.to_owned());
-    let options: Vec<String> = options.chain(skins.iter().cloned()).collect();
-    let chosen = shared(&pictures, |picture| picture.skin.clone()).and_then(|skin| match skin {
-        Some(skin) => skins
-            .iter()
-            .position(|known| *known == skin)
-            .map(|at| at + 1),
-        None => Some(0),
-    });
-    let set_skin = {
-        let images = images.clone();
-        move |index: usize| {
-            let skin = index.checked_sub(1).map(|at| skins[at].clone());
-            change(&images, "skin", |picture| picture.skin.clone_from(&skin));
-            editor.finish();
-        }
-    };
     let has_drawing = shared(&pictures, |picture| picture.file.clone());
     rsx! {
-        if options.len() > 1 {
-            SelectField { name: t("Вид", "Look"), options, chosen, onchange: set_skin }
-        }
         if has_face {
             Tint {
                 name: t("Свой цвет фона", "Own background"),

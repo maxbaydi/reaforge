@@ -302,3 +302,37 @@ fn showcase_is_a_theme_of_its_own() {
     let skins = |project: &Project| project.art.skins.len();
     assert!(skins(&showcase) > skins(&starter));
 }
+
+#[test]
+fn studio_is_a_theme_with_its_own_drawings() {
+    let (studio, starter) = (library::studio(), Project::starter());
+    assert_eq!(studio.name, "Студия");
+    assert_eq!(studio.problems(), []);
+    assert_ne!(studio.palette, starter.palette);
+    // Иконки и движки фейдеров нарисованы для темы и лежат в ней самой.
+    assert!(studio.art.signs.len() > 50);
+    assert!(
+        studio
+            .art
+            .signs
+            .values()
+            .all(|file| studio.art.files.contains_key(file))
+    );
+    assert_eq!(studio.art.files.len(), studio.art.signs.len() + 2);
+    // Шрифт REAPER носит с собой: в тему он не вложен.
+    assert!(studio.fonts.iter().all(|font| font.face == "Inter"));
+    assert!(studio.font_files.is_empty());
+    // Одинаковых видов в теме нет.
+    let skins = &studio.art.skins;
+    for (index, skin) in skins.iter().enumerate() {
+        let twin = skins[..index]
+            .iter()
+            .find(|known| known.shape == skin.shape);
+        assert_eq!(
+            twin.map(|twin| &twin.id),
+            None,
+            "двойник вида «{}»",
+            skin.id
+        );
+    }
+}

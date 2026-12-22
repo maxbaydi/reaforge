@@ -145,7 +145,7 @@ button:disabled { opacity: .45; cursor: default; }
 .property > .tool .icon { width: 12px; height: 12px; }
 .property:hover > .tool, .property > .tool:focus-visible { opacity: 1; }
 .field { display: grid; grid-template-columns: 1fr 132px; align-items: center; gap: 10px; min-height: 28px; }
-.field > span { color: var(--quiet); overflow-wrap: anywhere; line-height: 1.25; }
+.field > :is(span, label) { color: var(--quiet); overflow-wrap: anywhere; line-height: 1.25; }
 .field > input[type=checkbox] { justify-self: end; }
 .ruled > span::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--lamp); vertical-align: 1px; }
 .inherited > :not(span) { opacity: .5; }
@@ -209,7 +209,7 @@ input[type=checkbox] { accent-color: var(--lamp); width: 16px; height: 16px; }
 
 .title-row h2 { margin: 0; }
 .card { position: relative; margin: 0 -8px 8px; padding: 6px 8px 8px; border-radius: 6px; background: var(--ground); }
-.card .field > :not(span) { background: var(--surface); }
+.card .field > :not(span, label) { background: var(--surface); }
 .card > .tool { margin-left: auto; }
 
 .preset { position: relative; }
@@ -225,6 +225,7 @@ input[type=checkbox] { accent-color: var(--lamp); width: 16px; height: 16px; }
 .sample:hover:not(:disabled) { background: var(--raised); }
 .sample img { box-sizing: content-box; padding: 5px 50%; margin: 0 -50%; background: var(--theme-panel); }
 .sample img:last-child { margin-bottom: -4px; }
+.sample.bare { align-content: center; padding: 4px; color: var(--quiet); }
 .sample span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette[aria-pressed=true], .sample[aria-pressed=true], .states [aria-pressed=true], .icons [aria-pressed=true] { outline: 2px solid var(--lamp); outline-offset: -1px; }
 .states { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
@@ -252,7 +253,7 @@ i.sign { background: currentColor; mask: var(--drawing) center / contain no-repe
 .window-button[aria-pressed=true] { outline: 1px solid var(--lamp); }
 .areas { overflow-y: auto; border-top: 1px solid var(--line); }
 
-.mock { display: grid; grid-template: 30px 20px 26px 170px 24px 150px 34px / 140px 1fr 170px; width: 700px; box-shadow: 0 0 0 1px #000, 0 10px 30px #0006; overflow: hidden; }
+.mock { display: grid; grid-template: 30px 20px 26px 170px 24px 150px auto 34px / 140px 1fr 170px; width: 700px; box-shadow: 0 0 0 1px #000, 0 10px 30px #0006; overflow: hidden; }
 .spot { position: relative; cursor: pointer; }
 /* Подсвечено только то, что выберет щелчок, а не всё, что под ним. */
 .spot:hover:not(:has(.spot:hover, .board:hover, .window-button:hover)) { box-shadow: inset 0 0 0 1px #ffffff80; }
@@ -353,7 +354,7 @@ i.sign { background: currentColor; mask: var(--drawing) center / contain no-repe
 .whole > .hint { margin: 0 0 8px; }
 .whole > .windows { width: 0; min-width: 100%; margin-top: 32px; }
 .reaper { box-shadow: 0 0 0 1px #000, 0 10px 30px #0006; }
-.reaper :is(.bar, .toolbar, .lane, .ruler, .docker, .aside, .clip-place, .envelope, .echo, .grid, .cursor, .scroll) { zoom: var(--zoom); }
+.reaper :is(.bar, .toolbar, .lane, .ruler, .docker, .aside, .midi-modes, .clip-place, .envelope, .echo, .grid, .cursor, .scroll) { zoom: var(--zoom); }
 .reaper .bar { height: 26px; }
 /* Тулбар и линейка одной высоты: под ними начинаются треки и их дорожки. */
 .reaper .toolbar { display: grid; grid-template-columns: repeat(7, max-content); align-content: start; gap: 1px; height: 74px; padding: 2px 6px; }
@@ -391,6 +392,43 @@ i.sign { background: currentColor; mask: var(--drawing) center / contain no-repe
 [data-inside=true] > .clip-head { position: absolute; inset: 1px 0 auto; z-index: 2; pointer-events: none; }
 [data-inside=true] > .clip-head > :not(.gain) { pointer-events: auto; }
 .reaper .wave { inset: 0; }
+/* Список событий и ноты — два других вида редактора MIDI. Шапку списка рисует система. */
+.midi-modes { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: #0f1012; font-size: 10px; overflow: hidden; }
+/* Высоту ряда задаёт нотный лист: список занимает столько же и лишние строки прячет. */
+.midi-list { display: flex; flex-direction: column; min-width: 0; contain: size; overflow: hidden; }
+.midi-list .titles { display: flex; background: #fff; color: #000; line-height: 17px; box-shadow: inset 0 -1px #e5e5e5; }
+.midi-list .titles span { box-sizing: border-box; padding: 0 5px; border-right: 1px solid #e5e5e5; overflow: hidden; white-space: nowrap; }
+.midi-list .events { flex: 1; min-height: 0; overflow: hidden; }
+.midi-list .event { display: flex; height: 15px; line-height: 15px; }
+.midi-list .current { font-weight: 700; }
+.midi-list .cell { box-sizing: border-box; padding-left: 1px; overflow: hidden; white-space: nowrap; }
+.midi-list .rule { height: 3px; margin: -1px 0; padding: 1px 0; background-clip: content-box !important; }
+.midi-list .column-line { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; padding: 0 1px; background-clip: content-box !important; }
+.midi-score { min-width: 0; overflow: hidden; }
+.midi-score .sheet { position: relative; }
+.midi-score :is(.selection, .step, .length, .flag, .caret, .head) { position: absolute; }
+.midi-score :is(.step, .caret) { width: 3px; margin-left: -1px; padding: 0 1px; background-clip: content-box !important; }
+/* Линии сетки REAPER кладёт на лист бледными: восьмая часть цвета нот. */
+.midi-score .step { opacity: .125; }
+.midi-score .step[data-key=score_bg] { opacity: .8; }
+.midi-score .length { opacity: .75; }
+/* Нажать можно на сами ноты и линейки, а между ними — на лист. */
+.midi-score .notation { position: absolute; inset: 0; pointer-events: none; }
+.midi-score svg { overflow: visible; }
+.midi-score svg * { pointer-events: auto; }
+.midi-score svg :is(line, path) { fill: none; stroke: currentColor; stroke-width: .8px; stroke-linecap: round; stroke-linejoin: round; }
+.midi-score svg :is(rect, ellipse, circle, text) { fill: currentColor; stroke: none; }
+.midi-score .staff { stroke-width: .6px; }
+.midi-score .clef path { stroke-width: 1.9px; }
+.midi-score .rest { stroke-width: 1.3px; }
+.midi-score .sharp { stroke-width: .7px; }
+.midi-score .meter { font: 700 17px "Times New Roman", Times, serif; }
+.midi-score .number { font-size: 6px; opacity: .6; }
+.midi-score .flag { border-left: 1px solid; }
+.midi-score .flag::before { content: ""; position: absolute; left: 0; top: 0; border: solid transparent; border-width: 0 0 5px 5px; border-left-color: currentColor; }
+.midi-score .flag.end { margin-left: -1px; border-left: 0; border-right: 1px solid; }
+.midi-score .flag.end::before { left: auto; right: 0; border-width: 0 5px 5px 0; border-color: transparent currentColor transparent transparent; }
+.midi-score .head { width: 0; height: 0; margin-left: -4px; border: solid transparent; border-width: 5px 4px 0; border-top-color: currentColor; }
 /* Размеры линии и точек измерены в REAPER 7.84. */
 .envelope svg { position: absolute; inset: 0; overflow: visible; }
 .envelope path { fill: none; stroke: currentColor; stroke-width: 1.5px; stroke-linecap: round; vector-effect: non-scaling-stroke; }

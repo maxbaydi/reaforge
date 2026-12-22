@@ -19,7 +19,8 @@ pub fn Sources() -> Element {
         question.set(None);
         switch(editor, document);
     };
-    let (template, showcase) = use_hook(|| (starter::starter(), starter::showcase()));
+    let (template, showcase, studio) =
+        use_hook(|| (starter::starter(), starter::showcase(), starter::studio()));
     rsx! {
         div { class: "sources",
             Source {
@@ -41,6 +42,15 @@ pub fn Sources() -> Element {
                 palette: showcase.palette.clone(),
                 // С именем образца новую тему легко записать поверх старой.
                 onclick: move |()| start(Document::based_on(showcase.clone())),
+            }
+            Source {
+                name: t("Студия", "Studio"),
+                about: t(
+                    "Плоская тёмная тема со своими иконками и тонкими фейдерами",
+                    "A flat dark theme with its own icons and thin faders",
+                ),
+                palette: studio.palette.clone(),
+                onclick: move |()| start(Document::based_on(studio.clone())),
             }
             Source {
                 name: t("Из открытой темы", "From the open theme"),

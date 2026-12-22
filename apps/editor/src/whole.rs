@@ -7,7 +7,7 @@ use preview::Voice;
 
 use crate::buttons::{ButtonSections, WindowButton};
 use crate::editor::editor;
-use crate::midi::{MIDI_TOOLBAR, MidiEditor};
+use crate::midi::{MIDI_TOOLBAR, MidiEditor, MidiModes};
 use crate::mock::{
     Cursors, DockTabs, EnvelopeLine, Files, Grid, LaneClip, MenuBar, Recording, Scrollbar, Spot,
     Timeline, Wave,
@@ -215,6 +215,8 @@ pub fn Whole() -> Element {
                         Files {}
                     }
                 }
+                // Два других вида редактора MIDI: список событий и ноты.
+                MidiModes {}
                 DockTabs { chosen: "Mixer", other: "MIDI" }
             }
             div { class: "windows",

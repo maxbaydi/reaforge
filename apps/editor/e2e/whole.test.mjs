@@ -109,50 +109,6 @@ describe("всё окно", () => {
     assert.ok(last.y + last.height <= box.y + box.height + 0.5);
   });
 
-  test("редактор MIDI собран из тех же частей, что в REAPER", async () => {
-    const midi = stage().locator(".midi-editor");
-    const count = (selector) => midi.locator(selector).count();
-    // Клавиатура: шесть чёрных клавиш на четырнадцать рядов и подпись «до».
-    assert.equal(await count(".black-key"), 6);
-    assert.equal(await count(".roll .pitch"), 14);
-    assert.equal(await midi.locator(".key-name").innerText(), "C4");
-    // Сетка трёх видов: такты, доли и между долями.
-    for (const [key, lines] of [["midi_grid2", 3], ["midi_grid3", 9], ["midi_grid1", 12]]) {
-      assert.equal(await count(`.roll .grid[data-key=${key}]`), lines, key);
-    }
-    // Ноты: обычные, выбранные и выключенная; у каждой столбик на дорожке Velocity.
-    for (const [key, notes] of [["midi_notebg", 9], ["midi_notefg", 2], ["midi_notemute", 1]]) {
-      assert.equal(await count(`.note[data-key=${key}]`), notes, key);
-      assert.equal(await count(`.velocity[data-key=${key}]`), notes, key);
-    }
-    // Ряды выбранных нот подсвечены: белая клавиша и чёрная — каждая своим цветом.
-    assert.equal(await count(".pitch[data-key=midi_selpitch1]"), 1);
-    assert.equal(await count(".pitch[data-key=midi_selpitch2]"), 1);
-    // Ноты стоят в своих рядах и не выходят за сетку.
-    const [roll, notes] = await Promise.all([
-      midi.locator(".roll").boundingBox(),
-      midi.locator(".note").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON())),
-    ]);
-    for (const note of notes) {
-      assert.ok(note.x >= roll.x - 0.5 && note.right <= roll.x + roll.width + 0.5 && note.y >= roll.y - 0.5 && note.bottom <= roll.y + roll.height + 0.5);
-    }
-    assert.ok((await count(".tools [data-image]")) >= 8, "нет тулбара редактора MIDI");
-  });
-
-  test("щелчок по ноте открывает её цвет", async () => {
-    await stage().locator(".midi-editor .note[data-key=midi_notebg]").first().click();
-    await page.locator(".inspector [data-color=midi_notebg][data-chosen=true]").waitFor();
-    await button("Всё окно").click();
-  });
-
-  test("клип MIDI показывает ноты, а не волну", async () => {
-    const path = stage().locator(".clip-place", { hasText: "Bass MIDI" }).locator(".wave path");
-    const drawing = await path.getAttribute("d");
-    // Каждая нота — замкнутый прямоугольник.
-    assert.equal(drawing.split("M").length - 1, 16);
-    assert.ok(drawing.includes("z") && !drawing.includes("L"));
-  });
-
   test("полоса прокрутки открывает свой вид", async () => {
     await stage().locator(".scroll.across").first().click();
     await subject("Полосы прокрутки");

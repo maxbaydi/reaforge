@@ -1,7 +1,7 @@
 # Показательная тема «Атриум»
 
 **Статус:** active
-**Модули:** `apps/editor/e2e/atrium.mjs`, `crates/library/src/showcase.rs`, `crates/library/assets/atrium.reaforge.json`; `apps/editor/src/` — `sources.rs`, `starter.rs`
+**Модули:** `apps/editor/e2e/` — `atrium.mjs`, `recipe.mjs`; `crates/library/src/showcase.rs`, `crates/library/assets/atrium.reaforge.json`; `apps/editor/src/` — `sources.rs`, `starter.rs`
 **Тесты:** `apps/editor/e2e/showcase.test.mjs`, `crates/library/tests/library.rs`, `crates/preview/tests/board.rs`
 
 ## Назначение
@@ -16,6 +16,7 @@
 - Рецепт `atrium.mjs` нажимает в окне те же кнопки, что и пользователь: палитра, виды, свойства, правила, макет, цвета окон. Файл проекта руками не правится.
 - Тест собирает тему заново и сравнивает с той, что входит в программу. Разойтись они не могут.
 - Значения собраны в таблицах в начале рецепта. Чтобы изменить тему, поменяйте таблицу и запустите тест с `UPDATE=1`.
+- Общие действия рецептов лежат в `recipe.mjs`; ими же собирается [«Студия»](studio-theme.md).
 - Имена групп, макетов и видов на английском даёт `starter.rs`, как и у шаблона.
 
 ## Контракт
@@ -31,4 +32,5 @@
 - `cargo run -p oracle -- crates/library/assets/atrium.reaforge.json` — снимки окна REAPER с демонстрационным проектом в трёх масштабах, их смотрят глазами.
 
 ## История изменений
+- 2026-12-22 — общие действия рецептов вынесены в `recipe.mjs`; вид надевается щелчком по образцу.
 - 2026-12-21 — первая версия.

@@ -2,19 +2,23 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import { dragging } from "./layers.mjs";
 import { dataFolder, openEditor } from "./window.mjs";
 
 describe("порядок слоёв", () => {
   let data;
   let editor;
   let page;
-  const layers = () => page.getByRole("list", { name: "Слои" });
+  /** Перенос строк списка: помощники знают окно только после его открытия. */
+  const layers = () => dragging(page).layers();
+  const slot = () => dragging(page).slot();
+  const hold = (...place) => dragging(page).hold(...place);
+  const drop = (...place) => dragging(page).drop(...place);
   const row = (name) => layers().getByRole("button", { name, exact: true }).first();
   const names = async () =>
     (await layers().locator("[data-layer]").allTextContents()).map((name) => name.trim());
   const strip = () => page.locator("[data-testid=stage] [data-panel=Mixer]").first();
   const piece = (id) => strip().locator(`[data-id="${id}"]`);
-  const slot = () => layers().locator(".landing:visible");
   const undo = () => page.getByRole("banner").getByRole("button", { name: "Отменить", exact: true });
   const until = async (check, message) => {
     for (let attempt = 0; attempt < 60; attempt += 1) {
@@ -22,26 +26,6 @@ describe("порядок слоёв", () => {
       await page.waitForTimeout(40);
     }
     assert.fail(message);
-  };
-  /** Берёт строку и держит её у другой: `at` — доля высоты, `indent` — отступ слева. */
-  const hold = async (from, to, at, indent = 60) => {
-    await from.scrollIntoViewIfNeeded();
-    const start = await from.boundingBox();
-    await page.mouse.move(start.x + 40, start.y + start.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(start.x + 44, start.y + start.height / 2 + 6);
-    await to.scrollIntoViewIfNeeded();
-    const line = await to.evaluate((node) => {
-      const { x, y, height } = node.closest("li").getBoundingClientRect();
-      return { x, y, height };
-    });
-    await page.mouse.move(line.x + indent, line.y + line.height * at, { steps: 4 });
-  };
-  const drop = async (...place) => {
-    await hold(...place);
-    await slot().waitFor();
-    await page.mouse.up();
-    await slot().waitFor({ state: "hidden" });
   };
   const goes = async (first, second) => {
     const known = await names();

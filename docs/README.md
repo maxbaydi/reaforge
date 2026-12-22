@@ -5,7 +5,7 @@
 | [guide.md](guide.md) | Руководство: своя тема от начала до конца |
 | [plan.md](plan.md) | План продукта, архитектура и этапы |
 | [whole-canvas.md](whole-canvas.md) | Всё окно REAPER на одном холсте |
-| [midi-canvas.md](midi-canvas.md) | Клип MIDI и редактор MIDI на холсте |
+| [midi-canvas.md](midi-canvas.md) | MIDI на холсте: клип, редактор, список событий, ноты |
 | [theme-fonts.md](theme-fonts.md) | Шрифт темы: вся тема, одна надпись, шрифт из файла |
 | [color-picker.md](color-picker.md) | Свой выбор цвета: код, площадка, оттенок |
 | [colors-from-screenshot.md](colors-from-screenshot.md) | Палитра по снимку другой программы |
@@ -22,6 +22,7 @@
 | [theme-looks.md](theme-looks.md) | Вкладки «Вид» и «Тема»: главное и «Дополнительно», палитра, виды, параметры |
 | [theme-library.md](theme-library.md) | Библиотека заготовок, каталог иконок, новая тема из готовой |
 | [showcase-theme.md](showcase-theme.md) | Показательная тема «Атриум» |
+| [studio-theme.md](studio-theme.md) | Готовая тема «Студия» со своими иконками |
 | [theme-export.md](theme-export.md) | Тема одним файлом `.ReaperThemeZip` |
 | [window-colors.md](window-colors.md) | Цвета окон REAPER |
 | [project-files.md](project-files.md) | Открытие, сохранение, возврат правок, язык окна |
