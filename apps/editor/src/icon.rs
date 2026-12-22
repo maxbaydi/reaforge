@@ -15,6 +15,7 @@ pub const REMOVE: &str = "M2.5 4.5h11M6 4V2.5h4V4M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.
 pub const UNDO: &str = "M6 3L2.5 6.5 6 10M3 6.5h6.5a3.5 3.5 0 0 1 0 7H7";
 pub const RESET: &str = "M4.5 4.5l7 7M11.5 4.5l-7 7";
 pub const RENAME: &str = "M3 13l.7-3L11 2.7l2.3 2.3L6 12.3zM9.5 4.2l2.3 2.3";
+pub const PIPETTE: &str = "M9.2 4.8l2 2L5.5 12.5 3 13.2l.7-2.7zM8 3.6l4.4 4.4M10.4 5.6L12.6 3.4";
 pub const ADD: &str = "M8 3v10M3 8h10";
 pub const LESS: &str = "M3 8h10";
 

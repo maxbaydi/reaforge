@@ -138,4 +138,17 @@ describe("набор в полях", () => {
     assert.ok(Number(await slider.inputValue()) > 5);
     await slider.evaluate((node) => delete node.value);
   });
+
+  test("число рядом с ползунком набирается целиком", async () => {
+    await page.getByRole("navigation", { name: "Панели" }).getByRole("button", { name: "Транспорт", exact: true }).click();
+    await page.getByRole("tab", { name: "Показ", exact: true }).click();
+    const width = page.locator(".inspector").getByLabel("Ширина", { exact: true });
+    // Первая цифра меньше наименьшей ширины, но это ещё не всё число.
+    assert.equal(await type(width, "770"), "770");
+    assert.equal(await type(width, "5"), "5");
+    // Набор закончен: слишком малое число заменяется наименьшим.
+    await width.press("Tab");
+    const least = await width.getAttribute("min");
+    await until(async () => (await width.inputValue()) === least, "наименьшая ширина не действует");
+  });
 });

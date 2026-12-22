@@ -89,23 +89,27 @@ pub fn Shield() -> Element {
     let cursor = use_memo(move || {
         let drag = editor.drag.read();
         let drag = drag.as_ref()?;
-        match &drag.action {
+        // Иконку принимают сами кнопки, слой — строки списка: указатель должен до
+        // них доходить.
+        let is_open = matches!(drag.action, Action::Icon(_) | Action::Layer(_));
+        let cursor = match &drag.action {
             // Пока указатель на месте, это может быть и щелчок по списку.
             Action::Create(_) if !drag.moved => None,
             Action::Create(_) => Some("copy"),
             Action::Icon(_) => drag.moved.then_some("copy"),
+            Action::Layer(_) => drag.moved.then_some("grabbing"),
             Action::Move { .. } => Some("move"),
             Action::Resize { grip, .. } | Action::Panel(grip) => Some(cursor(*grip)),
             Action::Marquee => Some("crosshair"),
-        }
+        };
+        Some((cursor?, is_open))
     });
-    let Some(cursor) = cursor() else {
+    let Some((cursor, is_open)) = cursor() else {
         return rsx! {};
     };
     rsx! {
         div {
-            // Иконку принимают сами кнопки: указатель должен до них доходить.
-            class: if editor.has_icon() { "shield open" } else { "shield" },
+            class: if is_open { "shield open" } else { "shield" },
             style: "cursor:{cursor}",
             Ghost {}
         }
@@ -128,6 +132,13 @@ fn Ghost() -> Element {
         Action::Icon(sign) => rsx! {
             SignPicture { sign: sign.clone() }
         },
+        Action::Layer(ids) => {
+            let name = |id: &String| names::item(&drag.design, editor.panel(), id);
+            let names: Vec<String> = ids.iter().map(name).collect();
+            rsx! {
+                {names.join(", ")}
+            }
+        }
         _ => return rsx! {},
     };
     rsx! {

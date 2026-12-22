@@ -26,6 +26,18 @@ pub(crate) const ROW_HEIGHT: f32 = 18.0;
 /// Размер букв относительно высоты строки.
 pub(crate) const ROW_TEXT: f32 = 0.6;
 
+/// Наибольший уровень над шкалой индикатора и строка RMS под ней.
+pub(crate) const PEAK: &str = "-6.2";
+pub(crate) const RMS: &str = "RMS -18";
+
+/// Сколько списков REAPER показывает в области полосы микшера: эффекты и посылы.
+pub(crate) const INNER_LISTS: usize = 2;
+/// Сколько строк занято в примере: два эффекта и один посыл.
+pub(crate) const USED_ROWS: [usize; 2] = [2, 1];
+
+/// Состояние проигрывателя рядом со временем.
+pub(crate) const STATE: &str = "[Stopped]";
+
 /// Строки списка: состояние картинки и надпись.
 pub(crate) fn rows(id: &str) -> &'static [(&'static str, &'static str)] {
     match id {
@@ -54,11 +66,13 @@ pub(crate) fn text(panel: Panel, id: &str, who: Who) -> &'static str {
         "infoblock" => "M S",
         "value" => "-3.00dB",
         "status" => "5.1.00 / 0:08.000",
-        "sel" => "5.1.00  9.1.00  4.0.00",
-        "bpm.edit" => "120.00",
-        "bpm.tap" => "TAP",
+        "sel" => "Selection:  5.1.00  9.1.00  4.0.00",
+        "bpm.edit" => "120",
+        // На кнопке «настучать темп» REAPER сам рисует ноту со знаком равенства.
+        "bpm.tap" => "♩=",
         "curtimesig" => "4/4",
-        "rate" => "1.0",
+        // Скорость REAPER пишет под своей подписью.
+        "rate" => "Rate:\n1.0",
         _ => "",
     }
 }

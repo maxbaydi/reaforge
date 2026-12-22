@@ -19,6 +19,10 @@ const FREE_PLACE: [Property; 6] = [
 /// Свойства, которые действуют только внутри группы.
 const GROUP_PLACE: [Property; 2] = [Property::Grow, Property::Stretch];
 
+/// Ширина края группы, в пикселях темы, и какую долю тонкой группы он занимает.
+const EDGE: f32 = 6.0;
+const EDGE_SHARE: f32 = 0.25;
+
 /// Группа, в которой лежит элемент или другая группа.
 pub fn parent<'a>(design: &'a Design, id: &str) -> Option<&'a Group> {
     let mut groups = design.groups.iter();
@@ -161,21 +165,33 @@ pub fn ungroup(design: &mut Design, id: &str, areas: &Areas, view: &View) {
     }
 }
 
-/// Кладёт элемент или группу в группу. `index` — место среди остальных её
-/// элементов, без самого перекладываемого.
-pub fn put(design: &mut Design, id: &str, group: &str, index: usize) {
-    if id == group || within(design, group, &[id.to_owned()]) {
-        return;
-    }
-    let was_free = parent(design, id).is_none();
-    leave(design, id, group);
+/// Кладёт элементы и группы в группу, одни за другими. `index` — место среди
+/// остальных её элементов, без самих перекладываемых.
+pub fn put(design: &mut Design, ids: &[String], group: &str, index: usize) {
+    let can_move = |id: &String| {
+        // Содержимое переезжает вместе со своей группой.
+        let follows = within(design, id, ids);
+        let holds = id == group || within(design, group, std::slice::from_ref(id));
+        !follows && !holds
+    };
+    let ids: Vec<String> = ids.iter().filter(|id| can_move(id)).cloned().collect();
     let Some(home) = find(design, Some(group)) else {
         return;
     };
-    home.items
-        .insert(index.min(home.items.len()), id.to_owned());
-    if was_free && let Some(style) = style_mut(design, id) {
-        forget(style, &FREE_PLACE);
+    let others = home.items.iter().filter(|item| !ids.contains(item));
+    let below: Vec<String> = others.skip(index).cloned().collect();
+    for id in &ids {
+        if parent(design, id).is_none()
+            && let Some(style) = style_mut(design, id)
+        {
+            forget(style, &FREE_PLACE);
+        }
+        leave(design, id, group);
+    }
+    if let Some(home) = find(design, Some(group)) {
+        let at = home.items.iter().position(|item| below.contains(item));
+        let at = at.unwrap_or(home.items.len());
+        home.items.splice(at..at, ids);
     }
 }
 
@@ -217,29 +233,70 @@ fn set_place(design: &mut Design, id: &str, area: Area, view: &View) {
 }
 
 /// Группа под указателем и место в ней, куда лягут перетаскиваемые элементы.
+///
+/// Край вложенной группы означает «рядом с ней»: ряды стоят вплотную, и в щель
+/// между ними указателем не попасть.
 pub fn drop_spot(
     design: &Design,
     areas: &Areas,
-    (x, y): (f32, f32),
+    point: (f32, f32),
     moving: &[String],
 ) -> Option<(String, usize)> {
     let size = |area: Area| (area.right - area.left) * (area.bottom - area.top);
     let under = design.groups.iter().filter_map(|group| {
         let area = areas.get(&group.id)?;
-        let is_inside =
-            (area.left..=area.right).contains(&x) && (area.top..=area.bottom).contains(&y);
+        let is_inside = [Flow::Row, Flow::Column].into_iter().all(|flow| {
+            let (start, end) = span(area, flow);
+            (start..=end).contains(&along(point, flow))
+        });
         let is_moving = moving.contains(&group.id) || within(design, &group.id, moving);
         (is_inside && !is_moving).then_some((group, area))
     });
     // Из вложенных групп выбирается самая внутренняя.
-    let (group, _) = under.min_by(|(_, a), (_, b)| size(*a).total_cmp(&size(*b)))?;
-    let (point, middle): (f32, fn(Area) -> f32) = match group.flow {
-        Flow::Row => (x, |area| (area.left + area.right) / 2.0),
-        Flow::Column => (y, |area| (area.top + area.bottom) / 2.0),
+    let (mut group, _) = under.min_by(|(_, a), (_, b)| size(*a).total_cmp(&size(*b)))?;
+    // Проверка проекта не допускает петель, но правка не должна в них зависать.
+    for _ in &design.groups {
+        // Своя группа держит элемент до самого края: порядок в ней меняют чаще.
+        let is_own = group.items.iter().any(|item| moving.contains(item));
+        let outer = parent(design, &group.id).filter(|outer| {
+            let area = areas.get(&group.id);
+            area.is_some_and(|area| is_edge(span(area, outer.flow), along(point, outer.flow)))
+        });
+        match outer {
+            Some(outer) if !is_own => group = outer,
+            _ => break,
+        }
+    }
+    let middle = |area| {
+        let (start, end) = span(area, group.flow);
+        f32::midpoint(start, end)
     };
     let others = group.items.iter().filter(|item| !moving.contains(item));
     let others: Vec<&String> = others.collect();
-    let is_after = |item: &&String| areas.get(item).is_some_and(|area| middle(area) > point);
+    let is_after = |item: &&String| {
+        let area = areas.get(item);
+        area.is_some_and(|area| middle(area) > along(point, group.flow))
+    };
     let index = others.iter().position(is_after).unwrap_or(others.len());
     Some((group.id.clone(), index))
+}
+
+/// Начало и конец места вдоль ряда или колонки.
+fn span(area: Area, flow: Flow) -> (f32, f32) {
+    match flow {
+        Flow::Row => (area.left, area.right),
+        Flow::Column => (area.top, area.bottom),
+    }
+}
+
+fn along((x, y): (f32, f32), flow: Flow) -> f32 {
+    match flow {
+        Flow::Row => x,
+        Flow::Column => y,
+    }
+}
+
+fn is_edge((start, end): (f32, f32), point: f32) -> bool {
+    let edge = EDGE.min((end - start) * EDGE_SHARE);
+    point < start + edge || point > end - edge
 }

@@ -1,6 +1,9 @@
 //! Окно редактора целиком.
 
+use std::collections::HashMap;
+
 use dioxus::html::HasFileData;
+use dioxus::html::geometry::PixelsVector2D;
 use dioxus::prelude::*;
 use project::Role;
 
@@ -9,6 +12,7 @@ use crate::canvas::{Canvas, Shield, follow};
 use crate::colors::ColorList;
 use crate::editor::{Notice, Tab, use_editor};
 use crate::files::{self, Questions, use_files};
+use crate::fonts::{self, use_fonts};
 use crate::inspector::Inspector;
 use crate::keys::use_keys;
 use crate::look::Look;
@@ -48,6 +52,7 @@ pub fn App() -> Element {
         }
     });
     use_files(editor);
+    use_fonts(editor);
     use_keys(editor);
 
     let problems = use_memo(move || {
@@ -64,7 +69,19 @@ pub fn App() -> Element {
         }
         problems
     });
+    // Файлы шрифтов велики: стиль пересобирается, только когда меняются они.
+    let own_fonts = use_memo(move || editor.document.read().project().font_files.clone());
+    let font_files =
+        use_memo(move || fonts::files_style(&own_fonts.read(), &editor.bundled.read()));
+    let theme_font = use_memo(move || {
+        let fonts = editor.fonts.read();
+        fonts
+            .first()
+            .map(|font| fonts::css_name(&font.face))
+            .unwrap_or_default()
+    });
     let mut tab = editor.tab;
+    let mut scrolled: CopyValue<HashMap<Tab, f64>> = use_hook(CopyValue::default);
     let page = use_memo(move || editor.stage.read().page);
     let whole = use_memo(move || editor.stage.read().whole);
     // Найденное поиском может быть за краем холста.
@@ -93,7 +110,7 @@ pub fn App() -> Element {
         div {
             class: "window",
             // Образцы картинок лежат на том же цвете, что и в REAPER.
-            style: "--theme-panel:{editor.palette.read().color(Role::Panel)}",
+            style: "--theme-panel:{editor.palette.read().color(Role::Panel)};--theme-font:'{theme_font}'",
             onpointermove: |event| follow(&event),
             onpointerup: move |_| editor.release(),
             onpointercancel: move |_| editor.cancel(),
@@ -112,6 +129,7 @@ pub fn App() -> Element {
                     editor.accept(paths, goal);
                 }
             },
+            style { {font_files} }
             if let Ok(gallery) = editor.gallery.read().as_ref() {
                 for (index , style) in gallery.styles().iter().enumerate() {
                     style { key: "{index}", {style.clone()} }
@@ -165,25 +183,39 @@ pub fn App() -> Element {
                         }
                     }
                 }
-                div { class: "sections",
-                    match tab() {
-                        Tab::Properties => match page() {
-                            Page::Panel | Page::Buttons => rsx! {
-                                Inspector {}
-                            },
-                            Page::Colors => rsx! {
+                // Своё полотно у каждой вкладки: место прокрутки не общее.
+                for current in [tab()] {
+                    div {
+                        key: "{current:?}",
+                        class: "sections",
+                        onscroll: move |event| {
+                            scrolled.write().insert(current, event.scroll_top());
+                        },
+                        onmounted: move |event| async move {
+                            let top = scrolled.peek().get(&current).copied();
+                            if let Some(top) = top {
+                                let place = PixelsVector2D::new(0.0, top);
+                                // Не прокрутилось — вкладка откроется с начала.
+                                let _ = event.scroll(place, ScrollBehavior::Instant).await;
+                            }
+                        },
+                        match (current, page()) {
+                            (Tab::Properties, Page::Colors) => rsx! {
                                 ColorList {}
                             },
-                        },
-                        Tab::Look => rsx! {
-                            Look {}
-                        },
-                        Tab::Theme => rsx! {
-                            Theme {}
-                        },
-                        Tab::Show => rsx! {
-                            Show {}
-                        },
+                            (Tab::Properties, _) => rsx! {
+                                Inspector {}
+                            },
+                            (Tab::Look, _) => rsx! {
+                                Look {}
+                            },
+                            (Tab::Theme, _) => rsx! {
+                                Theme {}
+                            },
+                            (Tab::Show, _) => rsx! {
+                                Show {}
+                            },
+                        }
                     }
                 }
             }

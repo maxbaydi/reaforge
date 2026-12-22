@@ -176,7 +176,10 @@ export async function build(page) {
     await swatch.click();
     const colors = place.locator(".colors");
     await colors.getByRole("button", { name: color, exact: true }).click();
-    if (opacity !== undefined) await colors.getByLabel("Непрозрачность").fill(String(Math.round(opacity * 255)));
+    if (opacity !== undefined) {
+      const percent = String(Math.round(opacity * 100));
+      await colors.getByLabel("Непрозрачность", { exact: true }).fill(percent);
+    }
     await swatch.click();
     await colors.waitFor({ state: "detached" });
   };

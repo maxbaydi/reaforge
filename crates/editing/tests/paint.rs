@@ -99,6 +99,21 @@ fn an_own_look_spreads_to_all() {
 }
 
 #[test]
+fn a_common_look_is_painted_for_everyone() {
+    let mut project = Project::starter();
+    let count = project.art.skins.len();
+    editing::paint_all(&mut project, &mute(), Format::Button, ACCENT);
+    for image in ["track_mute_off", "track_solo_off", "mcp_mute_off"] {
+        assert_eq!(
+            face(&project, image, Format::Button),
+            Some(ACCENT),
+            "{image}"
+        );
+    }
+    assert_eq!(project.art.skins.len(), count, "копия не нужна");
+}
+
+#[test]
 fn a_background_gets_a_plate() {
     let mut project = Project::starter();
     let frame = images(&["tcp_bg", "tcp_bgsel"]);

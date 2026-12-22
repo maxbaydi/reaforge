@@ -156,6 +156,12 @@ impl Editor {
                     self.drop_sign(&goal, &sign);
                 }
             }
+            Action::Layer(ids) => {
+                if let Some((group, index)) = drag.home {
+                    self.change_design(|design| editing::put(design, &ids, &group, index));
+                    self.select(ids);
+                }
+            }
             Action::Create(new) => {
                 let (x, y) = drag.inside(drag.pointer);
                 let is_inside =

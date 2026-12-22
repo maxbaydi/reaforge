@@ -12,7 +12,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 /** Другую сборку, например из архива выпуска, называет `REAFORGE_PROGRAM`. */
 const program = process.env.REAFORGE_PROGRAM ?? resolve(here, "../../../target/debug/reaforge.exe");
 const START_TIMEOUT = 20_000;
-const STOP_TIMEOUT = 10_000;
+/** WebView2 отпускает свою папку не сразу, а под нагрузкой — совсем не сразу. */
+const STOP_TIMEOUT = 30_000;
 /** Окно отвечает мгновенно: ждать дольше незачем. */
 const ACTION_TIMEOUT = 5_000;
 
@@ -102,6 +103,7 @@ export async function openEditor({ file, data, icons } = {}) {
   return {
     page,
     errors,
+    pid: child.pid,
     async close() {
       child.kill();
       await exited;

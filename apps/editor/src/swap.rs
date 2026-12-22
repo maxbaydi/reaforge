@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use art::Slot;
 use catalog::{Format, Panel};
+use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use library::{Found, Sorted, sort_out};
 use preview::Piece;
@@ -14,6 +15,7 @@ use crate::editor::{Editor, Notice, editor};
 use crate::files;
 use crate::messages;
 use crate::scene::unscaled;
+use crate::snapshot::is_snapshot;
 use crate::stage::Page;
 use crate::stand::place;
 use crate::text::t;
@@ -119,9 +121,10 @@ impl Editor {
         }
     }
 
-    /// Спрашивает файл и ставит его иконкой.
+    /// Спрашивает файл и ставит его иконкой. Вопрос задаёт меню, которое тут же
+    /// закрывается: обычная задача закрылась бы вместе с ним.
     pub fn ask_sign(self, images: Vec<String>) {
-        spawn(async move {
+        spawn_forever(async move {
             if let Some((name, file)) = files::pick_picture(self, true).await {
                 self.change_sign(&images, &Sign::Own(name, file));
             }
@@ -130,7 +133,7 @@ impl Editor {
 
     /// Спрашивает файл и рисует им картинки целиком.
     pub fn ask_drawing(self, images: Vec<String>) {
-        spawn(async move {
+        spawn_forever(async move {
             if let Some((name, file)) = files::pick_picture(self, false).await {
                 self.change_drawing(&images, &name, file);
             }
@@ -140,6 +143,11 @@ impl Editor {
     /// Файлы, брошенные в окно: один на кнопке меняет её, остальные
     /// распределяются по именам.
     pub fn accept(mut self, dropped: Vec<PathBuf>, goal: Option<Goal>) {
+        if let ([path], None) = (dropped.as_slice(), &goal)
+            && is_snapshot(path)
+        {
+            return self.read_snapshot(path);
+        }
         let mut paths = Vec::new();
         for path in &dropped {
             collect(path, &mut paths);
@@ -218,8 +226,7 @@ fn collect(path: &Path, into: &mut Vec<PathBuf>) {
         }
         return;
     }
-    let extension = path.extension().unwrap_or_default().to_ascii_lowercase();
-    if files::PICTURES.iter().any(|known| extension == *known) {
+    if files::PICTURES.contains(&&*files::extension(path)) {
         into.push(path.to_path_buf());
     }
 }

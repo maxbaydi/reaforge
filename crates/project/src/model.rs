@@ -6,7 +6,7 @@ use catalog::{Flag, Operator, Panel, Property};
 use serde::{Deserialize, Serialize};
 use theme_io::Font;
 
-use crate::{Art, Paint, Palette, Role, Value};
+use crate::{Art, FontFile, Paint, Palette, Role, Value};
 
 /// Сколько шрифтов может быть у темы: REAPER даёт 16 мест, а каждый шрифт
 /// занимает по одному на масштаб.
@@ -20,6 +20,10 @@ pub struct Project {
     pub name: String,
     /// Свойство `font` ссылается на них номером от 1.
     pub fonts: Vec<Font>,
+    /// Шрифты, взятые из файлов: имя шрифта → файл. REAPER их не читает — ему
+    /// нужен установленный шрифт; файл показывает шрифт в редакторе.
+    #[serde(rename = "font-files", skip_serializing_if = "BTreeMap::is_empty")]
+    pub font_files: BTreeMap<String, FontFile>,
     pub palette: Palette,
     /// Ключ `.ReaperTheme` → цвет: всё, что тема красит вне панелей.
     pub colors: BTreeMap<String, Paint>,

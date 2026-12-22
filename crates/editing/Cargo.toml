@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 catalog = { workspace = true }
 project = { workspace = true }
+theme-io = { workspace = true }
 walter = { workspace = true }
 
 [lints]

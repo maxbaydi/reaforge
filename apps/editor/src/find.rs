@@ -41,10 +41,15 @@ enum Match {
     Start,
     WordStart,
     Inside,
+    /// Слово в названии стоит в другом падеже: «скорости» при поиске «скорость».
+    Stem,
 }
 
 /// Совпадение внутри слова ищется с такой длины: иначе подошло бы всё подряд.
 const LONG: usize = 3;
+/// Самая короткая основа слова и самое длинное окончание.
+const STEM: usize = 5;
+const ENDING: usize = 2;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
@@ -102,7 +107,7 @@ fn plain(text: &str) -> String {
 }
 
 fn compare(text: &str, word: &str) -> Option<Match> {
-    let mut words = text.split(|letter: char| !letter.is_alphanumeric());
+    let mut words = text.split(not_letter);
     if text == word {
         Some(Match::Whole)
     } else if text.starts_with(word) {
@@ -112,8 +117,26 @@ fn compare(text: &str, word: &str) -> Option<Match> {
     } else if word.chars().count() >= LONG && text.contains(word) {
         Some(Match::Inside)
     } else {
-        None
+        stems(word)
+            .any(|stem| text.split(not_letter).any(|known| known.starts_with(stem)))
+            .then_some(Match::Stem)
     }
+}
+
+fn not_letter(letter: char) -> bool {
+    !letter.is_alphanumeric()
+}
+
+/// Слово без одной и без двух последних букв — без окончания. Короткие слова
+/// не укорачиваются: они подошли бы ко всему подряд.
+fn stems(word: &str) -> impl Iterator<Item = &str> {
+    let letters = word.chars().count();
+    let cut = move |dropped: usize| {
+        let (end, _) = word.char_indices().nth(letters - dropped)?;
+        Some(&word[..end])
+    };
+    let dropped = (1..=ENDING).filter(move |dropped| letters >= STEM + dropped);
+    dropped.filter_map(cut)
 }
 
 /// Как ещё называют знак.
@@ -398,6 +421,26 @@ mod tests {
             item(Panel::Track, "mute")
         );
         assert!(found("громк", Panel::Track).contains(&item(Panel::Track, "volume")));
+    }
+
+    #[test]
+    fn a_word_in_another_case_is_found() {
+        // В названии — «Фейдер скорости», а ищут обычно «скорость».
+        let fader = item(Panel::Transport, "rate.fader");
+        assert!(found("скорость", Panel::Transport).contains(&fader));
+        assert!(found("скоростью", Panel::Transport).contains(&fader));
+        // Точное название всё равно первое.
+        assert_eq!(
+            found("скорость", Panel::Transport)[0],
+            item(Panel::Transport, "rate")
+        );
+        // Короткое слово без окончания подошло бы ко всему подряд.
+        assert!(!found("мьют", Panel::Track).is_empty());
+        assert!(
+            found("поле", Panel::Track)
+                .iter()
+                .all(|place| *place != item(Panel::Track, "mute"))
+        );
     }
 
     #[test]

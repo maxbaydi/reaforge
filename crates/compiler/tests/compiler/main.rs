@@ -2,4 +2,5 @@
 
 mod common;
 mod compile;
+mod fonts;
 mod groups;

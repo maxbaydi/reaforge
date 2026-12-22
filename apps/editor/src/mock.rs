@@ -2,15 +2,19 @@
 //!
 //! Из них собраны образец на странице цветов и общий холст.
 
+use catalog::SCROLLBAR;
 use dioxus::prelude::*;
-use preview::{Cover, Curve, Voice, outline, peaks};
+use preview::{Cover, Curve, ScrollBar, Voice, notes, outline, peaks};
 use project::{Project, color_key};
 use theme_io::Color;
 
 use crate::buttons::WindowButton;
 use crate::colors::key_name;
 use crate::editor::editor;
+use crate::midi::MidiEditor;
+use crate::signs;
 use crate::stage::Page;
+use crate::swap::Goal;
 use crate::text::t;
 
 /// Цвет ключа для стилей окна.
@@ -77,6 +81,8 @@ pub struct Recording {
     pub take: u32,
     /// Длина: по столбцу волны на пиксель холста.
     pub columns: usize,
+    /// Это клип MIDI: вместо волны в нём ноты.
+    pub midi: bool,
 }
 
 /// Волна во всё место, которое ей отвели.
@@ -91,8 +97,12 @@ pub fn Wave(
             voice,
             take,
             columns,
+            midi,
         } = recording;
-        outline(&peaks(voice, take, columns))
+        match midi {
+            true => notes(take, columns),
+            false => outline(&peaks(voice, take, columns)),
+        }
     }));
     rsx! {
         svg {
@@ -131,7 +141,11 @@ pub fn Clip(
             if let Ok(gallery) = gallery.as_ref() {
                 Cover { image, gallery: gallery.clone() }
             }
-            Spot { of: wave, class: "wave", ink: true, whole: back,
+            Spot {
+                of: wave,
+                class: if recording.midi { "wave notes" } else { "wave" },
+                ink: true,
+                whole: back,
                 Wave { recording, edge: edge() }
             }
             if let Some(name) = name {
@@ -191,6 +205,16 @@ pub fn MenuBar() -> Element {
     }
 }
 
+/// Такты на линейке и их время при 120 ударах в минуту.
+const BARS: [(&str, &str); 4] = [
+    ("1.1", "0:00.000"),
+    ("2.1", "0:02.000"),
+    ("3.1", "0:04.000"),
+    ("4.1", "0:06.000"),
+];
+/// Шаг тактов в процентах ширины: линии сетки стоят на тех же местах.
+const BAR_STEP: f32 = 25.0;
+
 /// Регионы, маркеры и линейка времени.
 #[component]
 pub fn Timeline() -> Element {
@@ -203,7 +227,48 @@ pub fn Timeline() -> Element {
         }
         Spot { of: "col_tl_bg", class: "ruler",
             Spot { of: "col_tl_bgsel2", class: "loop" }
-            Spot { of: "col_tl_fg", class: "ticks", ink: true, "1.1    2.1    3.1    4.1    5.1" }
+            for (index , (bar , time)) in BARS.into_iter().enumerate() {
+                Spot {
+                    key: "{bar}",
+                    of: "col_tl_fg",
+                    class: "tick",
+                    ink: true,
+                    place: "left:{index as f32 * BAR_STEP}%",
+                    b { {bar} }
+                    small { {time} }
+                }
+            }
+        }
+    }
+}
+
+/// Полоса прокрутки аранжировки: щелчок открывает её вид.
+#[component]
+pub fn Scrollbar(#[props(default)] vertical: bool) -> Element {
+    let editor = editor();
+    let is_chosen = use_memo(move || {
+        let is_open = editor.stage.read().page == Page::Buttons;
+        is_open && editor.picture.read().as_deref() == Some(SCROLLBAR)
+    });
+    let gallery = editor.gallery.read();
+    let Ok(gallery) = gallery.as_ref() else {
+        return rsx! {};
+    };
+    rsx! {
+        div {
+            class: if vertical { "scroll along" } else { "scroll across" },
+            "data-image": SCROLLBAR,
+            "data-chosen": "{is_chosen}",
+            title: signs::window_image(SCROLLBAR),
+            onclick: move |event| {
+                event.stop_propagation();
+                editor.focus_button(SCROLLBAR);
+            },
+            oncontextmenu: move |event| {
+                editor.focus_button(SCROLLBAR);
+                editor.open_menu(&event, Some(Goal::Button(SCROLLBAR.to_owned())));
+            },
+            ScrollBar { gallery: gallery.clone(), vertical }
         }
     }
 }
@@ -289,24 +354,6 @@ pub fn DockTabs(chosen: &'static str, other: &'static str) -> Element {
     }
 }
 
-/// Редактор MIDI.
-#[component]
-pub fn Midi() -> Element {
-    rsx! {
-        Spot { of: "midi_trackbg1", class: "midi",
-            Spot { of: "midi_rulerbg", class: "midi-ruler",
-                Spot { of: "midi_rulerfg", class: "word", ink: true, "1    2    3    4" }
-            }
-            Spot { of: "midi_trackbg2", class: "sharp first" }
-            Spot { of: "midi_trackbg2", class: "sharp second" }
-            Spot { of: "midi_grid2", class: "grid bar-line" }
-            Spot { of: "midi_notebg", class: "note one" }
-            Spot { of: "midi_notebg", class: "note two" }
-            Spot { of: "midi_notefg", class: "note three" }
-        }
-    }
-}
-
 /// Список файлов.
 #[component]
 pub fn Files() -> Element {
@@ -334,6 +381,7 @@ pub fn ColorsPage() -> Element {
         voice,
         take: 1,
         columns: 220,
+        midi: false,
     };
     rsx! {
         div { class: "desk",
@@ -363,7 +411,7 @@ pub fn ColorsPage() -> Element {
                     Cursors {}
                 }
                 DockTabs { chosen: "MIDI", other: "Mixer" }
-                Midi {}
+                MidiEditor {}
                 Files {}
                 Spot { of: "col_trans_bg", class: "status",
                     Spot { of: "col_trans_fg", class: "word", ink: true, "3.1.00  [Playing]" }

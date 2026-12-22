@@ -7,9 +7,10 @@ use dioxus::prelude::*;
 use project::Scale;
 use theme_io::Font;
 
+use crate::digits::{self, Mark};
 use crate::gallery::{Shot, position};
 use crate::sample::Who;
-use crate::{Gallery, Piece, Rgba, sample};
+use crate::{Gallery, Piece, Rgba, Rows, sample, status};
 
 /// Стили предпросмотра: окно подключает их один раз. Картинки темы — отдельно,
 /// в [`Gallery::style`].
@@ -88,6 +89,35 @@ pub fn Thumb(image: String, gallery: Gallery) -> Element {
     }
 }
 
+/// Полоса прокрутки во всё отведённое место. Картинка темы порезана так же, как
+/// её режет REAPER: стрелки, полоса, ползунок с неподвижными концами, «плюс» и
+/// «минус».
+#[component]
+pub fn ScrollBar(gallery: Gallery, vertical: bool) -> Element {
+    let Some(shot) = gallery.shot(catalog::SCROLLBAR) else {
+        return rsx! {};
+    };
+    let (axis, back, forth) = match vertical {
+        false => ("across", "left", "right"),
+        true => ("along", "up", "down"),
+    };
+    rsx! {
+        div { class: "rf-scroll {axis} {shot.class}",
+            i { class: back }
+            div { class: "track",
+                div { class: "thumb",
+                    i { class: "first" }
+                    i { class: "body" }
+                    i { class: "last" }
+                }
+            }
+            i { class: forth }
+            i { class: "plus" }
+            i { class: "minus" }
+        }
+    }
+}
+
 /// Картинка, растянутая на всё место под ней.
 #[component]
 pub fn Cover(image: String, gallery: Gallery) -> Element {
@@ -134,7 +164,26 @@ fn PieceView(
         Kind::TrackMeter | Kind::MasterMeter | Kind::MasterMixerMeter => {
             ("rf-meter", parts.meter(armed))
         }
-        Kind::List | Kind::ParameterList => ("rf-list", parts.rows(factor)),
+        Kind::List | Kind::ParameterList => {
+            style.push_str(&face_style(&piece, &fonts));
+            ("rf-list", parts.rows(factor))
+        }
+        Kind::StatusText => {
+            let size = status::time_size(size.0, size.1);
+            let face = fonts
+                .first()
+                .map(|font| font.face.replace(['\'', ';', '\\'], ""));
+            let face = face.unwrap_or_default();
+            style.push_str(&format!(";font:700 {size}px '{face}', sans-serif"));
+            (
+                "rf-status",
+                rsx! {
+                    b { {sample::text(panel, &piece.id, who)} }
+                    span { style: "font-size:{size * status::STATE_SHARE}px", {sample::STATE} }
+                },
+            )
+        }
+        Kind::Area if !piece.lists.is_empty() => ("rf-area rf-lists", parts.lists(factor, &fonts)),
         Kind::Area => (
             "rf-area",
             rsx! {
@@ -259,6 +308,16 @@ impl Parts<'_> {
             "across"
         };
         let armed = if armed { "armed" } else { "" };
+        let is_master = self.piece.kind == Kind::MasterMixerMeter;
+        let numbers = self.piece.scale.map(|inks| {
+            let height = self.size.1 - if is_master { digits::RMS_ROW } else { 0.0 };
+            let marks = digits::marks(is_master, height).into_iter();
+            let style = |mark: &Mark| {
+                let ink = css(digits::ink(inks, mark.share));
+                format!("top:{}px;color:{ink}", mark.middle)
+            };
+            marks.map(|mark| (style(&mark), mark)).collect::<Vec<_>>()
+        });
         rsx! {
             div { class: "rf-levels {direction} {armed}", style: "--clip:{CLIP_LENGTH}px",
                 div { class: "rf-clip {clip}" }
@@ -270,6 +329,23 @@ impl Parts<'_> {
                     }
                 }
             }
+            if let Some(numbers) = numbers {
+                div { class: "rf-scale", "data-master": "{is_master}",
+                    b { {sample::PEAK} }
+                    for (style , mark) in numbers {
+                        i {
+                            // Цифры повторяются: «6» есть и над нулём, и под ним.
+                            key: "{mark.column:?}{mark.middle}",
+                            class: mark.column.class(),
+                            style,
+                            {mark.text}
+                        }
+                    }
+                    if is_master {
+                        u { {sample::RMS} }
+                    }
+                }
+            }
         }
     }
 
@@ -277,10 +353,59 @@ impl Parts<'_> {
     fn rows(&self, factor: f32) -> Element {
         let height = self.piece.row.unwrap_or(sample::ROW_HEIGHT * factor);
         let count = (self.size.1 / height).floor() as usize;
-        let samples = sample::rows(&self.piece.id);
+        self.rows_of(&self.piece.id, height, count, usize::MAX)
+    }
+
+    /// Эффекты и посылы внутри области: REAPER делит её между ними сам. Занятых
+    /// строк в каждом списке по одной-две, остальные пусты.
+    fn lists(&self, factor: f32, fonts: &[Font]) -> Element {
+        let shown = self
+            .piece
+            .lists
+            .iter()
+            .filter(|list| !sample::rows(list.id).is_empty());
+        let shown: Vec<&Rows> = shown.take(sample::INNER_LISTS).collect();
+        let mut room = self.size.1;
+        let blocks = shown.iter().enumerate().map(|(index, list)| {
+            let height = list.row.unwrap_or(sample::ROW_HEIGHT * factor);
+            // Последний список забирает всё, что осталось.
+            let lists_left = (shown.len() - index) as f32;
+            let count = (room / lists_left / height)
+                .ceil()
+                .min((room / height).floor());
+            room -= count * height;
+            let face = list.font.and_then(|number| fonts.get(number - 1));
+            let face = face.map(|font| font.face.replace(['\'', ';', '\\'], ""));
+            let style = face.map_or_else(String::new, |face| {
+                format!("font-family:'{face}', sans-serif")
+            });
+            let used = sample::USED_ROWS[index.min(sample::USED_ROWS.len() - 1)];
+            (
+                list.id,
+                style,
+                self.rows_of(list.id, height, count as usize, used),
+            )
+        });
+        let blocks: Vec<_> = blocks.collect();
+        rsx! {
+            for (id , style , rows) in blocks {
+                div { key: "{id}", class: "rf-list", "data-list": id, style, {rows} }
+            }
+        }
+    }
+
+    /// Строки списка `id`: первые `used` заняты примерами, остальные пусты.
+    fn rows_of(&self, id: &str, height: f32, count: usize, used: usize) -> Element {
+        let images = catalog::element(self.panel, id).map_or(&[][..], |known| known.images);
+        let shot = |state: &str| {
+            let image = images.iter().find(|image| image.state == state)?;
+            self.gallery.shot(image.name)
+        };
+        let samples = sample::rows(id);
         let rows = (0..count).map(|index| {
-            let (state, text) = samples.get(index).copied().unwrap_or(("empty", ""));
-            let class = self.shot(state).map(|shot| shot.class.clone());
+            let sample = samples.get(index).filter(|_| index < used).copied();
+            let (state, text) = sample.unwrap_or(("empty", ""));
+            let class = shot(state).map(|shot| shot.class.clone());
             (index, class.unwrap_or_default(), text)
         });
         let size = height * sample::ROW_TEXT;
@@ -301,6 +426,21 @@ fn css([red, green, blue, alpha]: Rgba) -> String {
     format!("rgb({red} {green} {blue} / {})", f32::from(alpha) / 255.0)
 }
 
+/// Шрифт элемента и его имя для стиля. Имя — свободный текст: кавычки не должны
+/// закрыть строку.
+fn font<'a>(piece: &Piece, fonts: &'a [Font]) -> Option<(&'a Font, String)> {
+    let font = fonts.get(piece.text.font?.checked_sub(1)?)?;
+    Some((font, font.face.replace(['\'', ';', '\\'], "")))
+}
+
+/// Строки списка набраны шрифтом элемента, а их размер задаёт высота строки.
+fn face_style(piece: &Piece, fonts: &[Font]) -> String {
+    let face = font(piece, fonts).map(|(_, face)| face);
+    face.map_or_else(String::new, |face| {
+        format!(";font-family:'{face}', sans-serif")
+    })
+}
+
 fn text_style(piece: &Piece, fonts: &[Font], factor: f32) -> String {
     let text = &piece.text;
     let [left, top, right, bottom] = text.margins;
@@ -309,13 +449,17 @@ fn text_style(piece: &Piece, fonts: &[Font], factor: f32) -> String {
         align if align > 0.75 => "flex-end",
         _ => "center",
     };
-    let mut style =
-        format!(";padding:{top}px {right}px {bottom}px {left}px;justify-content:{justify}");
-    if let Some(font) = text.font.and_then(|number| fonts.get(number - 1)) {
+    let lines = match justify {
+        "flex-start" => "left",
+        "flex-end" => "right",
+        _ => "center",
+    };
+    let mut style = format!(
+        ";padding:{top}px {right}px {bottom}px {left}px;justify-content:{justify};text-align:{lines}"
+    );
+    if let Some((font, face)) = font(piece, fonts) {
         let slant = if font.italic { "italic" } else { "normal" };
         let size = f32::from(font.size) * factor;
-        // Имя шрифта — свободный текст: кавычки не должны закрыть строку.
-        let face = font.face.replace(['\'', ';', '\\'], "");
         style.push_str(&format!(
             ";font:{slant} {} {size}px '{face}', sans-serif",
             font.weight

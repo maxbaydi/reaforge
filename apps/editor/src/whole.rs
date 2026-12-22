@@ -7,8 +7,9 @@ use preview::Voice;
 
 use crate::buttons::{ButtonSections, WindowButton};
 use crate::editor::editor;
+use crate::midi::{MIDI_TOOLBAR, MidiEditor};
 use crate::mock::{
-    Cursors, DockTabs, EnvelopeLine, Files, Grid, LaneClip, MenuBar, Midi, Recording, Spot,
+    Cursors, DockTabs, EnvelopeLine, Files, Grid, LaneClip, MenuBar, Recording, Scrollbar, Spot,
     Timeline, Wave,
 };
 use crate::scene::arrange;
@@ -33,6 +34,21 @@ const TOOLBAR: [&str; 14] = [
     "toolbar_snap_on",
     "toolbar_lock_off",
 ];
+
+/// Кнопки, которые уже стоят на холсте: в списке под ним их не повторяют.
+const ON_CANVAS: [&str; TOOLBAR.len() + MIDI_TOOLBAR.len()] = {
+    let mut all = [""; TOOLBAR.len() + MIDI_TOOLBAR.len()];
+    let mut index = 0;
+    while index < TOOLBAR.len() {
+        all[index] = TOOLBAR[index];
+        index += 1;
+    }
+    while index < all.len() {
+        all[index] = MIDI_TOOLBAR[index - TOOLBAR.len()];
+        index += 1;
+    }
+    all
+};
 
 /// Строка колонки треков и её дорожка в аранжировке.
 struct Lane {
@@ -68,11 +84,19 @@ const fn clip(
             voice,
             take,
             columns: length as usize * DENSITY,
+            midi: false,
         },
         start,
         length,
         selected,
     }
+}
+
+/// Клип MIDI: в нём ноты, а не волна.
+const fn midi_clip(name: &'static str, take: u32, place: (u8, u8)) -> Placed {
+    let mut placed = clip(name, (Voice::Bass, take), place, false);
+    placed.recording.midi = true;
+    placed
 }
 
 impl Placed {
@@ -102,7 +126,10 @@ const LANES: [Lane; 5] = [
         panel: Panel::Track,
         example: 1,
         back: "col_tr2_bg",
-        clips: &[clip("Bass 01", (Voice::Bass, 1), (16, 58), false)],
+        clips: &[
+            clip("Bass 01", (Voice::Bass, 1), (16, 30), false),
+            midi_clip("Bass MIDI", 1, (48, 26)),
+        ],
     },
     Lane {
         panel: Panel::Envelope,
@@ -144,13 +171,14 @@ pub fn Whole() -> Element {
             }
             div { class: "reaper parts", style: "width:{width}px",
                 MenuBar {}
-                Spot { of: "col_main_bg2", class: "toolbar",
-                    for name in TOOLBAR {
-                        WindowButton { key: "{name}", name }
-                    }
-                }
                 div { class: "middle",
                     Spot { of: "col_tracklistbg", class: "column",
+                        // Главный тулбар REAPER держит над треками, в два ряда.
+                        Spot { of: "col_main_bg2", class: "toolbar",
+                            for name in TOOLBAR {
+                                WindowButton { key: "{name}", name }
+                            }
+                        }
                         for lane in &LANES {
                             Stand {
                                 key: "{lane.panel:?}{lane.example}",
@@ -161,15 +189,20 @@ pub fn Whole() -> Element {
                     }
                     div { class: "timeline",
                         Timeline {}
-                        Spot { of: "col_arrangebg", class: "arrange",
-                            for index in 0..LANES.len() {
-                                LaneView { key: "{index}", index }
+                        div { class: "view",
+                            Spot { of: "col_arrangebg", class: "arrange",
+                                for index in 0..LANES.len() {
+                                    LaneView { key: "{index}", index }
+                                }
+                                Cursors {}
                             }
-                            Cursors {}
+                            Scrollbar { vertical: true }
+                            Scrollbar {}
                         }
                     }
                 }
-                DockTabs { chosen: "Mixer", other: "MIDI" }
+                // Транспорт стоит под аранжировкой, над нижней панелью.
+                Stand { panel: Panel::Transport }
                 div { class: "dock",
                     Spot { of: "col_mixerbg", class: "strips",
                         Stand { panel: Panel::MasterMixer }
@@ -178,14 +211,14 @@ pub fn Whole() -> Element {
                         }
                     }
                     div { class: "aside",
-                        Midi {}
+                        MidiEditor {}
                         Files {}
                     }
                 }
-                Stand { panel: Panel::Transport }
+                DockTabs { chosen: "Mixer", other: "MIDI" }
             }
             div { class: "windows",
-                ButtonSections { except: &TOOLBAR }
+                ButtonSections { except: &ON_CANVAS }
             }
         }
     }

@@ -60,14 +60,14 @@ fn item_can_join_leave_and_change_its_place_in_a_group() {
         None
     );
     edit(&mut project, |design| {
-        editing::put(design, "mute", "Ряд", 2)
+        editing::put(design, &ids(&["mute"]), "Ряд", 2)
     });
     assert_eq!(
         design(&project).groups[0].items,
         ["label", "recarm", "mute", "volume"]
     );
     edit(&mut project, |design| {
-        editing::put(design, "mute", "Ряд", 0)
+        editing::put(design, &ids(&["mute"]), "Ряд", 0)
     });
     assert_eq!(
         design(&project).groups[0].items,
@@ -87,6 +87,63 @@ fn item_can_join_leave_and_change_its_place_in_a_group() {
         design(&project).groups[0].items,
         ["label", "recarm", "volume"]
     );
+}
+
+#[test]
+fn several_items_keep_together_in_a_group() {
+    let mut project = project();
+    let moving = ids(&["label", "recarm"]);
+    edit(&mut project, |design| {
+        editing::put(design, &ids(&["mute", "solo"]), "Ряд", 3);
+        // Место считается среди тех, кто остаётся: громкость, мьют, соло.
+        editing::put(design, &moving, "Ряд", 1);
+    });
+    let items = |project: &Project| project.panels[&Panel::Track].groups[0].items.clone();
+    assert_eq!(
+        items(&project),
+        ["volume", "label", "recarm", "mute", "solo"]
+    );
+    edit(&mut project, |design| {
+        editing::put(design, &moving, "Ряд", 3)
+    });
+    assert_eq!(
+        items(&project),
+        ["volume", "mute", "solo", "label", "recarm"]
+    );
+    // Группа в себя не ложится и соседей за собой не теряет.
+    edit(&mut project, |design| {
+        editing::put(design, &ids(&["Ряд"]), "Ряд", 0)
+    });
+    assert_eq!(items(&project).len(), 5);
+    assert_eq!(project.problems(), []);
+}
+
+#[test]
+fn the_edge_of_a_row_means_beside_it() {
+    let mut project = project();
+    let view = view(72.0);
+    let mut wrap = |items: &[&str], flow| {
+        let places = areas(&project, &view);
+        let mut group = None;
+        edit(&mut project, |design| {
+            group = editing::group(design, &ids(items), &places, flow);
+        });
+        group.unwrap()
+    };
+    let upper = wrap(&["mute", "solo"], Flow::Row);
+    let column = wrap(&[&upper, "Ряд"], Flow::Column);
+    let after = areas(&project, &view);
+    let row = after.get("Ряд").unwrap();
+    let design = &project.panels[&Panel::Track];
+    let spot = |y: f32, moving: &str| {
+        editing::drop_spot(design, &after, (row.left + 100.0, y), &ids(&[moving])).unwrap()
+    };
+    let middle = (row.top + row.bottom) / 2.0;
+    assert_eq!(spot(middle, "fx").0, "Ряд");
+    assert_eq!(spot(row.top + 1.0, "fx"), (column.clone(), 1));
+    assert_eq!(spot(row.bottom - 1.0, "fx"), (column, 2));
+    // Своя группа держит элемент до самого края: порядок в ней меняют чаще.
+    assert_eq!(spot(row.top + 1.0, "label").0, "Ряд");
 }
 
 #[test]

@@ -1,5 +1,6 @@
 //! Общее состояние окна: проект, показ, выделение и действия над ними.
 
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use art::{ArtError, Slot};
@@ -8,7 +9,7 @@ use dioxus::prelude::*;
 use editing::{Areas, New, View};
 use library::Item;
 use preview::{Gallery, Piece};
-use project::{Area, Design, Flow, Palette, Project, Props, Value, color_key};
+use project::{Area, Design, Flow, FontFile, Palette, Project, Props, Value, color_key};
 use theme_io::Font;
 
 use crate::document::Document;
@@ -17,6 +18,7 @@ use crate::files::Question;
 use crate::menu::Menu;
 use crate::scene::{Built, Scene, own_slots, use_scene};
 use crate::settings;
+use crate::snapshot::Snapshot;
 use crate::stage::{Page, Stage};
 use crate::swap::Goal;
 
@@ -44,6 +46,10 @@ pub struct Editor {
     pub areas: Memo<Areas>,
     pub palette: Memo<Palette>,
     pub fonts: Memo<Vec<Font>>,
+    /// Шрифты, установленные на компьютере. Пусто, пока список читается.
+    pub faces: Signal<Vec<String>>,
+    /// Шрифты, которые REAPER носит с собой: название → файл из его папки.
+    pub bundled: Signal<BTreeMap<String, FontFile>>,
     /// Сообщение в верхней строке.
     pub notice: Signal<Option<Notice>>,
     pub question: Signal<Option<Question>>,
@@ -68,9 +74,11 @@ pub struct Editor {
     pub reveal: Signal<bool>,
     /// Просьба открыть выбор иконки во вкладке «Вид».
     pub wants_signs: Signal<bool>,
+    /// Снимок, с которого берут цвета.
+    pub snapshot: Signal<Option<Snapshot>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tab {
     Properties,
     Look,
@@ -126,6 +134,8 @@ pub fn use_editor(open: impl FnOnce() -> Document) -> Editor {
         areas,
         palette: use_memo(move || document.read().project().palette.clone()),
         fonts: use_memo(move || document.read().project().fonts.clone()),
+        faces: use_signal(Vec::new),
+        bundled: use_signal(BTreeMap::new),
         notice: use_signal(|| None),
         question: use_signal(|| None),
         tab: use_signal(|| Tab::Look),
@@ -143,6 +153,7 @@ pub fn use_editor(open: impl FnOnce() -> Document) -> Editor {
         advanced: use_signal(|| settings::load().advanced),
         reveal: use_signal(|| false),
         wants_signs: use_signal(|| false),
+        snapshot: use_signal(|| None),
     };
     use_context_provider(|| editor)
 }
@@ -199,10 +210,20 @@ impl Editor {
     }
 
     /// Показывает одну панель крупно.
-    pub fn show(self, panel: Panel) {
+    pub fn show(mut self, panel: Panel) {
         self.turn(false);
         self.focus(panel, 0);
+        self.stage.write().fit();
         self.select(Vec::new());
+    }
+
+    /// Показывает открытую панель отдельно, не теряя выбранного: там её можно
+    /// сделать шире и увидеть то, что на общем холсте не помещается.
+    pub fn show_alone(mut self) {
+        self.turn(false);
+        self.stage.write().fit();
+        // Широкая панель может не войти в окно и одна: выбранное — на виду.
+        self.reveal.set(true);
     }
 
     /// Показывает одну страницу, на которой нет панели.
@@ -347,7 +368,7 @@ impl Editor {
             id = editing::add(design, panel, new, at);
             let is_placed = catalog::kind(panel, &id).is_some_and(|kind| kind.is_placed());
             if let Some((group, index)) = home.filter(|_| is_placed) {
-                editing::put(design, &id, &group, index);
+                editing::put(design, std::slice::from_ref(&id), &group, index);
             }
         });
         self.select(vec![id]);

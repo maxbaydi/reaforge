@@ -226,3 +226,18 @@ fn reports_names_walter_cannot_hold() {
         ]
     );
 }
+
+#[test]
+fn font_files_survive_saving() {
+    let mut project = Project::starter();
+    assert!(
+        !project.to_json().contains("font-files"),
+        "пустого списка в файле нет"
+    );
+    let bytes: Vec<u8> = (0..=255).collect();
+    let file = project::FontFile::new(bytes.clone());
+    project.font_files.insert("Georgia".into(), file);
+    let read = Project::from_json(&project.to_json()).unwrap();
+    assert_eq!(read, project);
+    assert_eq!(read.font_files["Georgia"].bytes(), bytes);
+}

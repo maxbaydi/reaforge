@@ -1,7 +1,6 @@
-//! Поля инспектора: число, ползунок, выбор, флажок, цвет.
+//! Поля инспектора: число, ползунок, выбор, флажок.
 
 use dioxus::prelude::*;
-use theme_io::Color;
 
 use crate::editor::editor;
 use crate::input::{Input, Kind};
@@ -70,13 +69,25 @@ pub fn SliderField(
     min: f32,
     max: f32,
     #[props(default = 1.0)] step: f32,
+    /// Единица измерения рядом с числом.
+    #[props(default)]
+    unit: Option<&'static str>,
     onchange: EventHandler<f32>,
 ) -> Element {
     let editor = editor();
     let accept = move |text: String| {
-        if let Ok(value) = text.parse::<f32>() {
-            onchange.call(value.clamp(min, max));
+        // Меньше наименьшего число бывает, пока его набирают: «7» перед «770».
+        if let Ok(value) = text.parse::<f32>()
+            && value >= min
+        {
+            onchange.call(value.min(max));
         }
+    };
+    let finish = move |text: String| {
+        if text.parse::<f32>().is_ok_and(|value| value < min) {
+            onchange.call(min);
+        }
+        editor.finish();
     };
     let slider = t("ползунок", "slider");
     rsx! {
@@ -100,7 +111,10 @@ pub fn SliderField(
                 step: "{step}",
                 value: "{value}",
                 oninput: accept,
-                onchange: move |_| editor.finish(),
+                onchange: finish,
+            }
+            if let Some(unit) = unit {
+                i { "{unit}" }
             }
         }
     }
@@ -144,9 +158,6 @@ pub fn TextField(
     name: String,
     value: String,
     #[props(default)] placeholder: String,
-    /// Список подсказок: имя элемента `datalist`.
-    #[props(default)]
-    list: Option<&'static str>,
     onchange: EventHandler<String>,
 ) -> Element {
     let editor = editor();
@@ -156,7 +167,6 @@ pub fn TextField(
             Input {
                 name: "{name}",
                 placeholder: "{placeholder}",
-                list,
                 value,
                 oninput: onchange,
                 onchange: move |_| editor.finish(),
@@ -196,28 +206,6 @@ pub fn SelectField(
                         "{option}"
                     }
                 }
-            }
-        }
-    }
-}
-
-/// Цвет палитры: сам себе образец.
-#[component]
-pub fn ColorField(name: String, value: Color, onchange: EventHandler<Color>) -> Element {
-    let editor = editor();
-    rsx! {
-        label { class: "field color",
-            span { "{name}" }
-            Input {
-                kind: Kind::Color,
-                name: "{name}",
-                value: "{value}",
-                oninput: move |text: String| {
-                    if let Ok(color) = text.parse() {
-                        onchange.call(color);
-                    }
-                },
-                onchange: move |_| editor.finish(),
             }
         }
     }

@@ -18,7 +18,7 @@ mod skin;
 mod value;
 
 pub use art::{Art, Credit, Drawing, Glyph, Icon, ParseGlyphError, Picture};
-pub use asset::{File, ParseFileError};
+pub use asset::{File, FontFile, ParseFileError, ParseFontError};
 pub use check::{Fault, Problem, suits};
 pub use colors::{Area, Blend, ColorKey, Source, color_key, color_keys};
 pub use file::LoadError;

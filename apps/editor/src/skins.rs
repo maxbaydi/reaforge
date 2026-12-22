@@ -58,7 +58,14 @@ pub fn SkinDetails(format: Format, images: Vec<String>) -> Element {
 
 /// Кого коснётся правка: всех, кто нарисован этим видом, или только выбранного.
 #[component]
-pub fn Scope(id: String, format: Format, images: Vec<String>) -> Element {
+pub fn Scope(
+    id: String,
+    format: Format,
+    images: Vec<String>,
+    /// Человек решил сам: `true` — менять всех, `false` — только это.
+    #[props(default)]
+    onchoose: EventHandler<bool>,
+) -> Element {
     let editor = editor();
     let document = editor.document.read();
     let is_shared = editing::is_shared(document.project(), &id, &images);
@@ -75,6 +82,7 @@ pub fn Scope(id: String, format: Format, images: Vec<String>) -> Element {
                     name: t("У всех таких", "All of them"),
                     chosen: is_shared,
                     onclick: move |_| {
+                        onchoose.call(true);
                         if !is_shared {
                             editor.change(|project| editing::remove_skin(project, &id));
                         }
@@ -84,6 +92,7 @@ pub fn Scope(id: String, format: Format, images: Vec<String>) -> Element {
                     name: t("Только здесь", "Only here"),
                     chosen: !is_shared,
                     onclick: move |_| {
+                        onchoose.call(false);
                         if is_shared {
                             editor
                                 .change(|project| {
@@ -95,6 +104,7 @@ pub fn Scope(id: String, format: Format, images: Vec<String>) -> Element {
                 if !is_shared {
                     button {
                         onclick: move |_| {
+                            onchoose.call(true);
                             editor.change(|project| editing::spread_skin(project, &own));
                         },
                         {t("Сделать так у всех", "Apply to all of them")}

@@ -4,12 +4,10 @@
 use std::collections::BTreeMap;
 
 use catalog::{Flag, Panel, Property};
+use editing::TINTED;
 use preview::{Gallery, State, Who};
 use project::{Condition, Project, Scale, Style, Value};
 use theme_io::Color;
-
-/// Цвет трека, с которого начинается показ.
-const SAMPLE_COLOR: Color = Color::new(0x3f, 0x8f, 0xc9);
 
 /// Увеличения, между которыми переключаются кнопки и клавиши.
 pub const ZOOMS: [u8; 5] = [1, 2, 3, 4, 6];
@@ -23,6 +21,11 @@ const USUAL_ROOM: f32 = 900.0;
 const COLUMN: [Panel; 3] = [Panel::Track, Panel::MasterTrack, Panel::Envelope];
 /// Полосы микшера: у них общая высота.
 const STRIPS: [Panel; 2] = [Panel::Mixer, Panel::MasterMixer];
+/// Один и тот же трек: состояние и цвет у него общие.
+const SAME_TRACK: [Panel; 2] = [Panel::Track, Panel::Mixer];
+
+/// Что REAPER показывает в транспорте, пока пользователь этого не выключил.
+const SHOWN_IN_TRANSPORT: [Flag; 2] = [Flag::SignatureShown, Flag::RateShown];
 
 /// Трек на общем холсте. Их там несколько, и каждый в своём состоянии: так видно,
 /// как тема выглядит в работе.
@@ -31,7 +34,8 @@ struct Example {
     flags: &'static [Flag],
     /// Включённые кнопки.
     on: &'static [&'static str],
-    color: Option<Color>,
+    /// Цвет, с которого начинается показ.
+    color: Color,
 }
 
 /// Первый — обычный трек без особых состояний.
@@ -43,7 +47,7 @@ const EXAMPLES: [Example; 3] = [
         },
         flags: &[],
         on: &[],
-        color: None,
+        color: Color::new(0x3f, 0x8f, 0xc9),
     },
     Example {
         who: Who {
@@ -52,7 +56,7 @@ const EXAMPLES: [Example; 3] = [
         },
         flags: &[Flag::Colored, Flag::HasEffects],
         on: &["solo"],
-        color: Some(Color::new(0x4f, 0xa3, 0x6b)),
+        color: Color::new(0x4f, 0xa3, 0x6b),
     },
     Example {
         who: Who {
@@ -61,7 +65,7 @@ const EXAMPLES: [Example; 3] = [
         },
         flags: &[Flag::Selected, Flag::Armed, Flag::HasEffects],
         on: &[],
-        color: None,
+        color: Color::new(0xb4, 0x5f, 0xd0),
     },
 ];
 /// Сколько треков на общем холсте.
@@ -98,6 +102,8 @@ pub struct Stage {
     pub scale: Scale,
     /// Во сколько раз увеличены отдельная панель и всё окно.
     zoom: u8,
+    /// Меньшее увеличение, с которым широкая панель входит в окно.
+    fitted: Option<u8>,
     whole_zoom: u8,
     /// Названия клипов внутри клипа, а не над ним: это выбирают в самом REAPER.
     pub names_inside: bool,
@@ -106,6 +112,8 @@ pub struct Stage {
     /// У каждой панели свои размеры и состояние: они сохраняются, пока
     /// пользователь переключается между панелями.
     states: BTreeMap<Panel, State>,
+    /// Цвета треков холста.
+    colors: [Color; TRACKS],
 }
 
 impl Stage {
@@ -116,12 +124,14 @@ impl Stage {
                 Some(Value::Number(length)) => *length,
                 _ => 0.0,
             };
-            let mut state = State::new(side(Property::Width), side(Property::Height));
-            state.track_color = SAMPLE_COLOR;
+            let state = State::new(side(Property::Width), side(Property::Height));
             (panel, state)
         }));
         let (width, height) = (states[&Panel::Track].width, states[&Panel::Mixer].height);
         for (panel, state) in &mut states {
+            if *panel == Panel::Transport {
+                state.flags.extend(SHOWN_IN_TRANSPORT);
+            }
             if COLUMN.contains(panel) {
                 state.width = width;
             }
@@ -129,7 +139,7 @@ impl Stage {
                 state.height = height;
             }
         }
-        Self {
+        let mut stage = Self {
             whole: true,
             page: Page::Panel,
             panel: Panel::Track,
@@ -137,11 +147,22 @@ impl Stage {
             layout: None,
             scale: Scale::Normal,
             zoom: ZOOMS[1],
+            fitted: None,
             whole_zoom: ZOOMS[0],
             names_inside: false,
             room: USUAL_ROOM,
             states,
+            colors: EXAMPLES.map(|example| example.color),
+        };
+        // Такая тема рассчитана на цветные треки и без них выглядит не собой.
+        let is_in_colors = |panel| {
+            let design = project.panels.get(&panel);
+            design.is_some_and(|design| editing::tint(design).plain > 0)
+        };
+        if TINTED.into_iter().all(is_in_colors) {
+            stage.show_colors();
         }
+        stage
     }
 
     /// Новая сцена для другого проекта: холст остаётся таким, каким был.
@@ -164,6 +185,7 @@ impl Stage {
     /// Состояние, в котором панель видна на холсте.
     pub fn state_of(&self, panel: Panel, example: usize) -> State {
         let mut state = self.states[&panel].clone();
+        state.track_color = self.colors[example];
         if !self.whole {
             return state;
         }
@@ -174,7 +196,6 @@ impl Stage {
         if let Some(example) = example_of(panel, example) {
             state.flags.extend(example.flags);
             state.on = example.on;
-            state.track_color = example.color.unwrap_or(state.track_color);
         }
         state
     }
@@ -200,7 +221,7 @@ impl Stage {
         if self.whole {
             self.whole_zoom
         } else {
-            self.zoom
+            self.fitted.unwrap_or(self.zoom)
         }
     }
 
@@ -208,7 +229,9 @@ impl Stage {
         if self.whole {
             self.whole_zoom = zoom;
         } else {
+            // Выбранное своими руками действует, даже если панель не входит.
             self.zoom = zoom;
+            self.fitted = None;
         }
     }
 
@@ -228,9 +251,11 @@ impl Stage {
     }
 
     pub fn state_mut(&mut self) -> &mut State {
-        self.states
-            .entry(self.panel)
-            .or_insert(State::new(0.0, 0.0))
+        self.state_of_mut(self.panel)
+    }
+
+    fn state_of_mut(&mut self, panel: Panel) -> &mut State {
+        self.states.entry(panel).or_insert(State::new(0.0, 0.0))
     }
 
     /// Переходит к другой панели. Макеты у панелей разные, поэтому выбранный
@@ -241,7 +266,19 @@ impl Stage {
         if self.panel != panel {
             self.panel = panel;
             self.layout = None;
+            self.fit();
         }
+    }
+
+    /// Увеличение, при котором одиночная панель входит в окно, если выбранное
+    /// пользователем слишком велико: иначе её часть видна только прокруткой.
+    pub fn fit(&mut self) {
+        let width = self.settings().width * self.scale.factor();
+        let fits = |zoom: &&u8| width * f32::from(**zoom) <= self.room;
+        let mut smaller = ZOOMS.iter().rev().filter(|zoom| **zoom < self.zoom);
+        let fitted = smaller.clone().find(fits).or(smaller.next_back()).copied();
+        let is_needed = !fits(&&self.zoom);
+        self.fitted = fitted.filter(|_| is_needed);
     }
 
     /// Меняет размер панели на холсте, не выходя за пределы. Общая сторона
@@ -271,10 +308,37 @@ impl Stage {
         self.set_zoom(next.copied().unwrap_or(current));
     }
 
+    /// Цвет открытого трека.
+    pub fn track_color(&self) -> Color {
+        self.colors[self.example]
+    }
+
+    pub fn set_track_color(&mut self, color: Color) {
+        self.colors[self.example] = color;
+    }
+
+    /// Даёт цвет всем трекам холста.
+    pub fn show_colors(&mut self) {
+        for panel in SAME_TRACK {
+            self.state_of_mut(panel).flags.insert(Flag::Colored);
+        }
+    }
+
+    /// Включает или выключает состояние панели, а у трека — и его полосы в микшере.
     pub fn toggle(&mut self, flag: Flag) {
-        let flags = &mut self.state_mut().flags;
-        if !flags.remove(&flag) {
-            flags.insert(flag);
+        let is_on = self.settings().flags.contains(&flag);
+        let own = [self.panel];
+        let panels: &[Panel] = match SAME_TRACK.contains(&self.panel) {
+            true => &SAME_TRACK,
+            false => &own,
+        };
+        for panel in panels {
+            let flags = &mut self.state_of_mut(*panel).flags;
+            if is_on {
+                flags.remove(&flag);
+            } else {
+                flags.insert(flag);
+            }
         }
     }
 
@@ -349,5 +413,66 @@ fn each_condition(project: &Project, panel: Panel, mut visit: impl FnMut(&Condit
         .collect();
     for rule in styles.iter().flat_map(|style| &style.rules) {
         rule.when.iter().for_each(&mut visit);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use editing::Tint;
+
+    fn shows_colors(project: &Project) -> bool {
+        let stage = Stage::new(project);
+        SAME_TRACK
+            .iter()
+            .all(|panel| stage.state_of(*panel, 0).flags.contains(&Flag::Colored))
+    }
+
+    #[test]
+    fn a_theme_in_track_colors_opens_with_colored_tracks() {
+        let mut project = Project::starter();
+        assert!(!shows_colors(&project));
+        let tint = Tint {
+            plain: 76,
+            selected: 153,
+        };
+        editing::set_tint(&mut project, Panel::Mixer, tint);
+        assert!(shows_colors(&project));
+        assert!(!shows_colors(&Project::starter()));
+    }
+
+    #[test]
+    fn the_transport_opens_as_reaper_shows_it() {
+        // В REAPER размер такта и скорость воспроизведения видны с самого начала.
+        let stage = Stage::new(&Project::starter());
+        let flags = stage.state_of(Panel::Transport, 0).flags;
+        assert!(flags.contains(&Flag::SignatureShown) && flags.contains(&Flag::RateShown));
+        // Их по-прежнему можно выключить.
+        let mut stage = stage;
+        stage.panel = Panel::Transport;
+        stage.toggle(Flag::RateShown);
+        assert!(
+            !stage
+                .state_of(Panel::Transport, 0)
+                .flags
+                .contains(&Flag::RateShown)
+        );
+    }
+
+    #[test]
+    fn a_wide_panel_opens_small_enough_to_be_seen() {
+        let mut stage = Stage::new(&Project::starter());
+        stage.whole = false;
+        stage.room = 1000.0;
+        // Транспорт шириной 900 при двойном увеличении в окно не входит.
+        stage.open(Panel::Transport, 0);
+        assert_eq!(stage.zoom(), 1);
+        // Узкая полоса микшера остаётся крупной.
+        stage.open(Panel::Mixer, 0);
+        assert_eq!(stage.zoom(), 2);
+        // Своё увеличение панель не уменьшает, пока входит в окно.
+        stage.set_zoom(4);
+        stage.open(Panel::MasterMixer, 0);
+        assert_eq!(stage.zoom(), 4);
     }
 }

@@ -24,6 +24,48 @@ pub struct Menu {
     goal: Option<Goal>,
 }
 
+/// Ставит меню рядом с тем, на чём нажали, чтобы правка была видна сразу. Если
+/// места рядом нет, меню остаётся у указателя.
+const ASIDE: &str = r#"
+const [x, y] = await dioxus.recv();
+const menu = document.querySelector(".menu");
+const GAP = 8;
+// Насколько меню правее указателя, если рядом с предметом места нет.
+const BESIDE = 6;
+// Дальше от указателя меню пришлось бы искать.
+const FAR = 240;
+// Сверху и снизу раскрытые цвета могут закрыть предмет: сбоку лучше.
+const RELUCTANCE = 60;
+const known = ".stage :is([data-selected], .board[data-open=true], .window-button[aria-pressed=true], .spot[data-chosen=true])";
+const areas = [...document.querySelectorAll(known)].map((node) => node.getBoundingClientRect());
+const held = areas.filter((area) => x >= area.left && x <= area.right && y >= area.top && y <= area.bottom);
+const [area] = held.sort((a, b) => a.width * a.height - b.width * b.height);
+if (menu) {
+  const width = menu.offsetWidth;
+  // У края окна меню сжато, а нужна высота всего, что в нём есть.
+  const height = Math.min(menu.scrollHeight + menu.offsetHeight - menu.clientHeight, innerHeight - 2 * GAP);
+  const within = (at, length, whole) => Math.max(GAP, Math.min(at, whole - length - GAP));
+  const [left, top] = [within(x - 20, width, innerWidth), within(y - 20, height, innerHeight)];
+  const places = !area ? [] : [
+    { left: area.right + GAP, top, extra: 0 },
+    { left: area.left - width - GAP, top, extra: 0 },
+    { left, top: area.bottom + GAP, extra: RELUCTANCE },
+    { left, top: area.top - height - GAP, extra: RELUCTANCE },
+  ];
+  const away = (at, start, length) => Math.max(start - at, at - start - length, 0);
+  const distance = (place) =>
+    Math.hypot(away(x, place.left, width), away(y, place.top, height)) + place.extra;
+  const fits = (place) =>
+    place.left >= GAP && place.top >= GAP &&
+    place.left + width <= innerWidth - GAP && place.top + height <= innerHeight - GAP;
+  const beside = { left: within(x + BESIDE, width, innerWidth), top: within(y, height, innerHeight) };
+  const [best = beside] = places.filter((place) => fits(place) && distance(place) <= FAR)
+    .sort((a, b) => distance(a) - distance(b));
+  menu.style.setProperty("--left", `${best.left}px`);
+  menu.style.setProperty("--top", `${best.top}px`);
+}
+"#;
+
 impl Editor {
     /// Правая кнопка на том, что уже открыто для правки.
     pub fn open_menu(mut self, event: &MouseEvent, goal: Option<Goal>) {
@@ -93,7 +135,11 @@ pub fn ContextMenu() -> Element {
             div {
                 class: "menu",
                 role: "menu",
-                style: "--x:{at.0}px;--y:{at.1}px",
+                style: "--left:{at.0}px;--top:{at.1}px",
+                onmounted: move |_| {
+                    // Без ответа страницы меню остаётся у указателя.
+                    let _ = document::eval(ASIDE).send([at.0, at.1]);
+                },
                 onpointerdown: move |event| event.stop_propagation(),
                 Quick {}
                 hr {}
@@ -205,18 +251,27 @@ fn PictureItems(goal: Option<Goal>) -> Element {
     let pictures = editor.pictures(&all);
     let has_own = pictures.iter().any(|picture| picture.file.is_some());
     let is_single = states.len() == 1;
+    // У фона рисунок меняют редко, а состояний много: они ждут своего щелчка.
+    let mut unfolded = use_signal(|| false);
+    let is_folded = goal.is_none() && !is_single && !unfolded();
     let replace = t("Заменить рисунок", "Replace the picture");
     let title = |state: &str| match is_single {
         true => format!("{replace}…"),
         false => format!("{replace}: {}…", state.to_lowercase()),
     };
     rsx! {
-        for (at , (state , images)) in states.into_iter().enumerate() {
-            Choice {
-                key: "{state}",
-                name: title(state),
-                first: at == 0,
-                onclick: move |()| editor.ask_drawing(images.clone()),
+        if is_folded {
+            button { role: "menuitem", onclick: move |_| unfolded.set(true),
+                span { "{replace}…" }
+            }
+        } else {
+            for (at , (state , images)) in states.into_iter().enumerate() {
+                Choice {
+                    key: "{state}",
+                    name: title(state),
+                    first: at == 0,
+                    onclick: move |()| editor.ask_drawing(images.clone()),
+                }
             }
         }
         if has_own {

@@ -50,6 +50,9 @@ pub fn window_image(name: &str) -> String {
 
 pub fn window_image_in(language: Language, name: &str) -> String {
     let t = |russian, english| language.choose(russian, english);
+    if name == catalog::SCROLLBAR {
+        return t("Полосы прокрутки", "Scrollbars").to_owned();
+    }
     let title = match art::window_icon(name) {
         Some(sign) => icon_in(language, sign),
         None => t("Пустая кнопка", "Blank button"),

@@ -17,8 +17,14 @@
 .rf-states:hover::after { border-image-source: var(--hover-around); }
 .rf-states:active::after { border-image-source: var(--pressed-around); }
 
-.rf-text { display: flex; align-items: center; white-space: nowrap; font: 12px "Segoe UI", sans-serif; }
+/* Переносы строк — только те, что ставит сам REAPER. */
+.rf-text { display: flex; align-items: center; white-space: pre; font: 12px "Segoe UI", sans-serif; }
 .rf-text span { overflow: hidden; text-overflow: ellipsis; }
+
+/* Время REAPER пишет слева жирным, состояние — справа обычным. */
+.rf-status { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 2px; white-space: nowrap; }
+.rf-status b { overflow: hidden; font-weight: inherit; }
+.rf-status span { font-weight: 400; }
 
 .rf-fill { position: absolute; inset: 0; background: var(--normal) 0 0 / 100% 100%; }
 
@@ -39,7 +45,44 @@
 .rf-levels.across > .rf-clip { inset: 0 0 0 auto; width: var(--clip); }
 .rf-levels.across > .rf-channel::after { clip-path: inset(0 var(--quiet) 0 0); }
 
-.rf-row { display: flex; align-items: center; padding: 0 6px; white-space: nowrap; font-family: "Segoe UI", sans-serif; }
+/* Цифры на шкале. Их размер в REAPER не зависит от масштаба экрана. */
+.rf-scale { position: absolute; inset: 0; font: bold 9px/9px Arial, sans-serif; color: #fff; white-space: nowrap; text-align: center; }
+.rf-scale b { position: absolute; inset: 1px -9px auto; }
+.rf-scale i { position: absolute; transform: translateY(-50%); font-style: normal; }
+.rf-scale .left { left: 0; }
+.rf-scale .middle { left: -9px; right: -9px; }
+.rf-scale .right { right: 0; }
+.rf-scale u { position: absolute; inset: auto 0 0; height: 12px; line-height: 12px; background: #000; text-decoration: none; }
 
+.rf-list { font-family: "Segoe UI", sans-serif; }
+.rf-row { display: flex; align-items: center; padding: 0 6px; white-space: nowrap; }
+
+.rf-area.rf-lists { display: block; outline: none; color: inherit; }
+.rf-lists .rf-row { color: #c9cdd3; }
 .rf-area { display: grid; place-items: center; outline: 1px dashed #ffffff2e; outline-offset: -1px; color: #ffffff73; }
 .rf-area span { font: 10px "Segoe UI", sans-serif; text-align: center; }
+
+/* Полоса прокрутки: части карты 204×238 на тех местах, где их ищет REAPER. */
+.rf-scroll { display: flex; width: 100%; height: 100%; }
+.rf-scroll.along { flex-direction: column; }
+.rf-scroll i { flex: none; width: 17px; height: 17px; background: var(--normal) no-repeat; }
+.rf-scroll .track { position: relative; flex: 1; min-width: 17px; min-height: 17px; background: var(--normal) no-repeat; }
+.rf-scroll.across .track { background-position: 50% 0; background-size: 113.33% 238px; }
+.rf-scroll.along .track { background-position: -170px 80.3%; background-size: 204px 134.46%; }
+.rf-scroll .thumb { position: absolute; display: flex; }
+.rf-scroll.across .thumb { left: 4%; width: 46%; top: 0; }
+.rf-scroll.along .thumb { top: 0; height: 58%; left: 0; flex-direction: column; }
+.rf-scroll.across :is(.first, .last) { width: 12px; }
+.rf-scroll.along :is(.first, .last) { height: 12px; }
+.rf-scroll.across .first { background-position: 0 -37px; }
+.rf-scroll.across .last { background-position: -155px -37px; }
+.rf-scroll.across .body { flex: 1; background-position: 19.67% -37px; background-size: 142.66% 238px; }
+.rf-scroll.along .first { background-position: 0 -91px; }
+.rf-scroll.along .last { background-position: 0 -226px; }
+.rf-scroll.along .body { flex: 1; background-position: 0 89.56%; background-size: 204px 193.5%; }
+.rf-scroll .up { background-position: -116px -121px; }
+.rf-scroll .left { background-position: -116px -141px; }
+.rf-scroll .right { background-position: -116px -161px; }
+.rf-scroll .down { background-position: -116px -181px; }
+.rf-scroll .plus { background-position: -116px -201px; }
+.rf-scroll .minus { background-position: -116px -221px; }

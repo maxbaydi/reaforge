@@ -1,12 +1,14 @@
 //! С чего начинается новая тема.
 
 use dioxus::prelude::*;
+use project::Palette;
 
 use crate::document::Document;
 use crate::editor::editor;
 use crate::files::{focus, pick, switch};
 use crate::starter;
 use crate::text::t;
+use crate::theme::Strip;
 
 /// Выбор в окне «Новая тема».
 #[component]
@@ -17,6 +19,7 @@ pub fn Sources() -> Element {
         question.set(None);
         switch(editor, document);
     };
+    let (template, showcase) = use_hook(|| (starter::starter(), starter::showcase()));
     rsx! {
         div { class: "sources",
             Source {
@@ -26,7 +29,8 @@ pub fn Sources() -> Element {
                     "A simple theme with every panel already laid out",
                 ),
                 is_main: true,
-                onclick: move |()| start(Document::new(starter::starter(), None)),
+                palette: template.palette.clone(),
+                onclick: move |()| start(Document::new(template.clone(), None)),
             }
             Source {
                 name: t("Атриум", "Atrium"),
@@ -34,7 +38,9 @@ pub fn Sources() -> Element {
                     "Законченная тёмная тема: можно брать и менять под себя",
                     "A finished dark theme to take and make your own",
                 ),
-                onclick: move |()| start(Document::new(starter::showcase(), None)),
+                palette: showcase.palette.clone(),
+                // С именем образца новую тему легко записать поверх старой.
+                onclick: move |()| start(Document::based_on(showcase.clone())),
             }
             Source {
                 name: t("Из открытой темы", "From the open theme"),
@@ -42,6 +48,7 @@ pub fn Sources() -> Element {
                     "Копия с другим именем, сама тема не изменится",
                     "A copy with another name; the theme itself stays as is",
                 ),
+                palette: editor.palette.read().clone(),
                 onclick: move |()| {
                     let base = editor.document.peek().project().clone();
                     start(Document::based_on(base));
@@ -70,6 +77,8 @@ fn Source(
     name: &'static str,
     about: &'static str,
     #[props(default)] is_main: bool,
+    /// Цвета основы, если они известны заранее.
+    palette: Option<Palette>,
     onclick: EventHandler<()>,
 ) -> Element {
     rsx! {
@@ -85,6 +94,9 @@ fn Source(
             onclick: move |_| onclick.call(()),
             b { {name} }
             span { {about} }
+            if let Some(palette) = palette {
+                Strip { palette }
+            }
         }
     }
 }

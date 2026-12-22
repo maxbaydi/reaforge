@@ -49,6 +49,44 @@ impl File {
     }
 }
 
+/// Файл шрифта. В файле проекта — строка base64. Копия ничего не стоит.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct FontFile(Arc<Vec<u8>>);
+
+impl FontFile {
+    pub fn new(bytes: Vec<u8>) -> Self {
+        Self(Arc::new(bytes))
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    /// Содержимое в том виде, в каком оно записано в проекте.
+    pub fn encoded(&self) -> String {
+        BASE64_STANDARD.encode(self.bytes())
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("шрифт в проекте повреждён: {0}")]
+pub struct ParseFontError(#[from] base64::DecodeError);
+
+impl TryFrom<String> for FontFile {
+    type Error = ParseFontError;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        Ok(Self::new(BASE64_STANDARD.decode(text)?))
+    }
+}
+
+impl From<FontFile> for String {
+    fn from(file: FontFile) -> Self {
+        file.encoded()
+    }
+}
+
 impl TryFrom<String> for File {
     type Error = ParseFileError;
 

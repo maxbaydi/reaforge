@@ -7,14 +7,16 @@
 //! панелями — примеры записей из [`Voice`] и [`Curve`].
 
 mod board;
+mod digits;
 mod gallery;
 mod sample;
 mod shown;
 mod sound;
+mod status;
 mod view;
 
-pub use board::{Board, Boards, Piece, Rgba, State, TextLook};
+pub use board::{Board, Boards, Piece, Rgba, Rows, State, TextLook};
 pub use gallery::Gallery;
 pub use sample::Who;
-pub use sound::{Curve, Peak, Voice, outline, peaks};
-pub use view::{Cover, PanelView, STYLE, Thumb};
+pub use sound::{Curve, Peak, Voice, notes, outline, peaks};
+pub use view::{Cover, PanelView, STYLE, ScrollBar, Thumb};

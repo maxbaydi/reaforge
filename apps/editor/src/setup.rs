@@ -6,13 +6,12 @@ use theme_io::Font;
 
 use crate::editor::editor;
 use crate::fields::{CheckField, NumberField, SelectField, TextField};
+use crate::font::{FontPicker, Subject};
 use crate::icon::{self, Icon, IconButton};
 use crate::input::Input;
 use crate::paint::PaintField;
 use crate::text::t;
 
-/// Имя списка подсказок со шрифтами компьютера.
-const FACES: &str = "faces";
 const WEIGHTS: [u16; 3] = [400, 600, 700];
 
 /// Целое число от нуля: в таком виде размеры хранит тема.
@@ -24,16 +23,10 @@ fn whole(value: f32) -> u32 {
 pub fn Fonts() -> Element {
     let editor = editor();
     let fonts = editor.fonts.read();
-    let faces = use_hook(art::font_faces);
     let can_remove = fonts.len() > 1;
     rsx! {
         section {
             h2 { {t("Шрифты", "Fonts")} }
-            datalist { id: FACES,
-                for face in faces {
-                    option { key: "{face}", value: "{face}" }
-                }
-            }
             for (index , font) in fonts.iter().cloned().enumerate() {
                 FontFields { key: "{index}", index, font, can_remove }
             }
@@ -64,11 +57,10 @@ fn FontFields(index: usize, font: Font, can_remove: bool) -> Element {
     ];
     rsx! {
         div { class: "card",
-            TextField {
+            FontPicker {
                 name: t("Шрифт", "Font"),
-                value: font.face.clone(),
-                list: FACES,
-                onchange: move |face: String| edit("face", &|font| font.face.clone_from(&face)),
+                value: Some(font.face.clone()),
+                subject: Subject::Slot(index),
             }
             NumberField {
                 name: t("Размер", "Size"),

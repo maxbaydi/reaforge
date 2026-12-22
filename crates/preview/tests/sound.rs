@@ -170,3 +170,46 @@ fn a_curve_goes_through_its_points() {
     assert_eq!(Curve(&[]).line(), "");
     assert_eq!(Curve(&[]).area(), "");
 }
+
+/// Прямоугольники нот из контура: левый край, верх, ширина и высота.
+fn bars(path: &str) -> Vec<[f32; 4]> {
+    let bars = path.split('M').filter(|part| !part.is_empty()).map(|part| {
+        let numbers: Vec<f32> = part
+            .split(|sign: char| !(sign.is_ascii_digit() || sign == '.' || sign == '-'))
+            .filter_map(|text| text.parse().ok())
+            .collect();
+        [numbers[0], numbers[1], numbers[2], numbers[3]]
+    });
+    bars.collect()
+}
+
+#[test]
+fn a_midi_clip_shows_its_notes_as_bars() {
+    let path = preview::notes(1, 240);
+    let notes = bars(&path);
+    assert!(notes.len() >= 8, "нот {}", notes.len());
+    for [x, y, width, height] in &notes {
+        assert!(
+            *x >= 0.0 && x + width <= 240.0,
+            "нота вышла за клип: {x} {width}"
+        );
+        assert!(
+            *y >= 0.0 && y + height <= 100.0,
+            "нота вышла по высоте: {y}"
+        );
+        assert!(*width > 2.0 && *height > 2.0);
+    }
+    // Ноты идут одна за другой и стоят на разной высоте.
+    assert!(notes.windows(2).all(|pair| pair[0][0] < pair[1][0]));
+    let mut heights: Vec<i32> = notes.iter().map(|note| note[1] as i32).collect();
+    heights.sort_unstable();
+    heights.dedup();
+    assert!(heights.len() > 3);
+}
+
+#[test]
+fn each_midi_take_has_its_own_notes() {
+    assert_eq!(preview::notes(1, 240), preview::notes(1, 240));
+    assert_ne!(preview::notes(1, 240), preview::notes(2, 240));
+    assert_eq!(preview::notes(1, 0), "");
+}

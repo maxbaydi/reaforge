@@ -68,7 +68,7 @@ describe("вторая тема из первой", () => {
     const name = page.getByLabel("Имя темы");
     await button("Новый").click();
     await button("Атриум").click();
-    await until(async () => (await name.inputValue()) === "Атриум", "показательная тема не открылась");
+    await until(async () => (await name.inputValue()) === "Атриум 2", "показательная тема не открылась");
     await page.locator(piece("mute")).waitFor();
     await button("Новый").click();
     await button("Из шаблона").click();
@@ -160,7 +160,7 @@ describe("вторая тема из первой", () => {
     await grid.click({ position: { x: 4, y: 4 } });
     const row = page.locator(".inspector [data-color=col_arrangebg]");
     await row.getByRole("button", { name: "Пустое место", exact: true }).click();
-    await row.getByLabel("Свой цвет").fill("#102030");
+    await row.getByLabel("Свой цвет", { exact: true }).fill("#102030");
     await until(async () => (await color()) === "rgb(16, 32, 48)", "образец прежний");
     await field("Найти цвет").fill("сетка: такты");
     await page.locator(".inspector [data-color=col_gridlines2]").waitFor();

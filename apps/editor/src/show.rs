@@ -10,6 +10,7 @@ use crate::icon::{self, IconButton};
 use crate::input::{Input, Kind};
 use crate::more::More;
 use crate::names;
+use crate::picker::ColorField;
 use crate::stage::{Page, ZOOMS, used_flags, used_parameters};
 use crate::text::t;
 
@@ -109,18 +110,10 @@ fn PanelState() -> Element {
                 }
             }
             if state.flags.contains(&Flag::Colored) {
-                label { class: "row",
-                    {t("Цвет трека", "Track color")}
-                    Input {
-                        kind: Kind::Color,
-                        name: t("Цвет трека", "Track color"),
-                        value: "{state.track_color}",
-                        oninput: move |text: String| {
-                            if let Ok(color) = text.parse() {
-                                stage.write().state_mut().track_color = color;
-                            }
-                        },
-                    }
+                ColorField {
+                    name: t("Цвет трека", "Track color"),
+                    value: current.track_color(),
+                    onchange: move |color| stage.write().set_track_color(color),
                 }
             }
         }

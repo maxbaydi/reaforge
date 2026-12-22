@@ -43,6 +43,19 @@ fn places_an_element_and_follows_the_panel() {
 }
 
 #[test]
+fn clips_take_the_color_of_their_track() {
+    let text = theme_text(&project(json!([])));
+    let line = text.lines().find_map(|line| line.strip_prefix("tinttcp "));
+    let bits: u32 = line.unwrap().parse().unwrap();
+    // Проверено в REAPER 7.84: 8 — цвет трека, 32 — клипа, 256 — дубля.
+    for bit in [8, 32, 256] {
+        assert_eq!(bits & bit, bit, "клип не получит цвет: нет бита {bit}");
+    }
+    // 1 и 2 красят название и панель, а их тема красит сама.
+    assert_eq!(bits & 3, 0);
+}
+
+#[test]
 fn later_rules_win_and_touch_only_their_properties() {
     let project = project(json!([
         {"id": "mute", "props": {"x": 4, "y": 4, "width": 20, "height": 20}, "rules": [

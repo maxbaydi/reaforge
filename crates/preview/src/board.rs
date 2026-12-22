@@ -9,7 +9,7 @@ use project::{MAX_FONTS, Problem, Project, Scale};
 use theme_io::Color;
 use walter::{Area, Coords, Env, Output, Program, place};
 
-use crate::shown;
+use crate::{digits, shown};
 
 /// Красный, зелёный, синий и непрозрачность.
 pub type Rgba = [u8; 4];
@@ -65,6 +65,20 @@ pub struct Piece {
     pub image: Option<String>,
     /// Высота строки списка.
     pub row: Option<f32>,
+    /// Цвет цифр на шкале индикатора: сверху и снизу. `None` — цифр не видно.
+    pub scale: Option<[Rgba; 2]>,
+    /// Списки, которые REAPER сам размещает внутри этой области.
+    pub lists: Vec<Rows>,
+}
+
+/// Список внутри области: эффекты или посылы полосы микшера.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rows {
+    pub id: &'static str,
+    /// Высота строки, если тема её задала.
+    pub row: Option<f32>,
+    /// Номер шрифта проекта, от 1.
+    pub font: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -191,7 +205,32 @@ impl Board {
                 None => shown::image(self.panel, &layer.id, area, state).map(str::to_owned),
             },
             row: number(Property::RowHeight).filter(|height| *height > 0.0),
+            lists: match layer.kind {
+                Kind::Area => self.lists(output),
+                _ => Vec::new(),
+            },
+            scale: digits::inks(
+                layer.kind,
+                area,
+                [Property::ScaleUnlitTop, Property::ScaleUnlitBottom].map(color),
+            ),
         }
+    }
+
+    /// Списки без своего места: REAPER кладёт их в область полосы микшера.
+    fn lists(&self, output: &Output) -> Vec<Rows> {
+        let inner = catalog::elements(self.panel).filter(|known| known.kind == Kind::InnerList);
+        let read = |id: &str, property: Property| {
+            let slot = Kind::InnerList.slot(property)?;
+            let coords = output.get(&catalog::name(self.panel, id, slot.attribute))?;
+            Some(coords[slot.index]).filter(|value| *value > 0.0)
+        };
+        let lists = inner.map(|known| Rows {
+            id: known.id,
+            row: read(known.id, Property::RowHeight),
+            font: read(known.id, Property::Font).map(|font| (font as usize - 1) % MAX_FONTS + 1),
+        });
+        lists.collect()
     }
 
     fn evaluate(&self, state: &State) -> Output {

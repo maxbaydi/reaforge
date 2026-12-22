@@ -43,6 +43,42 @@ pub fn peaks(voice: Voice, take: u32, columns: usize) -> Vec<Vec<Peak>> {
     (0..voice.channels()).map(channel).collect()
 }
 
+/// Сколько нот в клипе MIDI и сколько высот у них бывает.
+const NOTES: usize = 16;
+const PITCHES: f32 = 12.0;
+/// Толщина ноты и поля сверху и снизу, в долях высоты клипа из ста.
+const NOTE_HEIGHT: f32 = 5.0;
+const NOTE_MARGIN: f32 = 14.0;
+/// Какую часть своего шага нота звучит.
+const NOTE_LENGTH: f32 = 0.82;
+
+/// Ноты клипа MIDI в поле «столбцы × 100». REAPER рисует их полосками: чем выше
+/// нота, тем выше полоска.
+pub fn notes(take: u32, columns: usize) -> String {
+    let step = columns as f32 / NOTES as f32;
+    let mut dice = Dice::new(take, 0);
+    // Мелодия ходит рядом с прошлой нотой, а не скачет по всей высоте.
+    let mut pitch = PITCHES / 2.0;
+    let mut path = String::new();
+    for index in 0..NOTES {
+        if columns == 0 {
+            break;
+        }
+        pitch = (pitch + dice.within(-3.0, 3.0))
+            .round()
+            .clamp(0.0, PITCHES - 1.0);
+        let room = HEIGHT - NOTE_MARGIN * 2.0 - NOTE_HEIGHT;
+        let top = NOTE_MARGIN + room * (1.0 - pitch / (PITCHES - 1.0));
+        let (left, width) = (index as f32 * step, step * NOTE_LENGTH);
+        // Запись в строку не бывает неудачной.
+        let _ = write!(
+            path,
+            "M{left:.1} {top:.1}h{width:.1}v{NOTE_HEIGHT:.1}h-{width:.1}z"
+        );
+    }
+    path
+}
+
 /// Контур волны в поле «столбцы × 100»: каналы друг под другом.
 pub fn outline(channels: &[Vec<Peak>]) -> String {
     let half = HEIGHT / channels.len() as f32 / 2.0;

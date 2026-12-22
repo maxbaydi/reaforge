@@ -7,13 +7,14 @@ use bridge::ARCHIVE_EXTENSION;
 use dioxus::desktop::tao::event::{Event, WindowEvent};
 use dioxus::desktop::{use_wry_event_handler, window};
 use dioxus::prelude::*;
-use project::{File, LoadError, Project};
+use project::{File, FontFile, LoadError, Project};
 use rfd::AsyncFileDialog;
 
 use crate::document::{Document, EXTENSION, Recovery};
 use crate::editor::{Editor, Notice, editor};
 use crate::messages;
 use crate::settings;
+use crate::snapshot::Fitting;
 use crate::sources::Sources;
 use crate::starter;
 use crate::text::t;
@@ -32,6 +33,8 @@ pub enum Question {
     Unsaved(Next),
     /// С чего начать новую тему.
     Start,
+    /// Какие цвета взять со снимка.
+    Snapshot,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -208,6 +211,58 @@ pub async fn pick_pictures() -> Vec<PathBuf> {
     picked.iter().map(|file| file.path().to_owned()).collect()
 }
 
+/// Виды файлов шрифта.
+const FONTS: [&str; 2] = ["ttf", "otf"];
+/// Так начинается файл шрифта вида OTF.
+const OTF_MARK: &[u8] = b"OTTO";
+
+/// Спрашивает файл шрифта и возвращает его название и содержимое. Файл, который
+/// шрифтом не оказался, в проект не попадает.
+pub async fn pick_font(mut editor: Editor) -> Option<(String, Option<FontFile>)> {
+    let dialog = AsyncFileDialog::new()
+        .add_filter(t("Шрифты", "Fonts"), &FONTS)
+        .set_parent(&*window().window);
+    let picked = dialog.pick_file().await?;
+    let bytes = std::fs::read(picked.path()).map_err(|error| error.to_string());
+    let font = bytes.and_then(|bytes| {
+        let face = art::face_name(&bytes);
+        let face = face.ok_or_else(|| t("это не шрифт", "this is not a font").to_owned())?;
+        Ok((face, Some(FontFile::new(bytes))))
+    });
+    match font {
+        Ok(font) => Some(font),
+        Err(reason) => {
+            let message = t("Шрифт не читается", "The font cannot be read");
+            let name = file_name(picked.path());
+            let notice = Notice::Failure(format!("{message} «{name}»: {reason}"));
+            editor.notice.set(Some(notice));
+            None
+        }
+    }
+}
+
+/// Открывает шрифт из проекта в системном окне, где его можно установить.
+pub fn install_font(face: &str, file: &FontFile) -> std::io::Result<()> {
+    let is_otf = file.bytes().starts_with(OTF_MARK);
+    let extension = if is_otf { FONTS[1] } else { FONTS[0] };
+    let folder = std::env::temp_dir().join("reaforge-fonts");
+    std::fs::create_dir_all(&folder)?;
+    let path = folder.join(format!("{face}.{extension}"));
+    std::fs::write(&path, file.bytes())?;
+    // Системная программа просмотра: в ней есть кнопка «Установить».
+    let viewer = if cfg!(windows) { "explorer" } else { "open" };
+    std::process::Command::new(viewer)
+        .arg(path)
+        .spawn()
+        .map(drop)
+}
+
+/// Окончание имени файла строчными буквами.
+pub fn extension(path: &Path) -> String {
+    let extension = path.extension().unwrap_or_default();
+    extension.to_string_lossy().to_lowercase()
+}
+
 pub fn file_name(path: &Path) -> String {
     let name = path.file_name().unwrap_or_default();
     name.to_string_lossy().into_owned()
@@ -295,6 +350,15 @@ async fn store(mut editor: Editor, asks: bool) -> bool {
     result.is_ok()
 }
 
+/// Esc закрывает вопрос так же, как «Отмена». Судьбу несохранённых правок он не
+/// решает: их либо возвращают, либо удаляют.
+pub fn dismiss(mut editor: Editor) {
+    let is_recovered = matches!(*editor.question.peek(), Some(Question::Recovered(_)));
+    if !is_recovered {
+        editor.question.set(None);
+    }
+}
+
 /// Окно с вопросом поверх редактора.
 #[component]
 pub fn Questions() -> Element {
@@ -325,11 +389,25 @@ pub fn Questions() -> Element {
                 "Where to start? A ready theme gives the new one its panels, palette and looks.",
             ),
         ),
+        Question::Snapshot => (
+            t("Цвета со снимка", "Colors from a screenshot"),
+            match editor.snapshot.read().is_some() {
+                true => t(
+                    "Цвета подобраны сами. Неточный выберите справа и щёлкните нужное место на снимке.",
+                    "The colors are picked for you. Select a wrong one on the right and click the right spot on the screenshot.",
+                ),
+                false => t(
+                    "Сделайте снимок программы, на которую должна быть похожа тема, и вставьте его: Ctrl+V. Подойдёт и файл.",
+                    "Take a screenshot of the program your theme should look like and paste it with Ctrl+V, or choose a file.",
+                ),
+            },
+        ),
     };
+    let is_wide = current == Question::Snapshot && editor.snapshot.read().is_some();
     rsx! {
         div { class: "shade",
             div {
-                class: "dialog",
+                class: if is_wide { "dialog wide" } else { "dialog" },
                 role: "alertdialog",
                 "aria-modal": "true",
                 "aria-label": title,
@@ -360,6 +438,9 @@ pub fn Questions() -> Element {
                     },
                     Question::Start => rsx! {
                         Sources {}
+                    },
+                    Question::Snapshot => rsx! {
+                        Fitting {}
                     },
                     Question::Unsaved(next) => rsx! {
                         div { class: "answers",

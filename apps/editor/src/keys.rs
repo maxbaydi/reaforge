@@ -7,7 +7,7 @@
 use dioxus::prelude::*;
 
 use crate::editor::Editor;
-use crate::files;
+use crate::files::{self, Question};
 use crate::stage::Page;
 
 /// Называет нажатие словом вроде `ctrl+shift+z`. Буквы берутся по месту клавиши,
@@ -23,7 +23,8 @@ const COMMANDS = new Set([
 const FILES = new Set(["ctrl+f", "ctrl+s", "ctrl+shift+s", "ctrl+o", "ctrl+n"]);
 // Обновление страницы потеряло бы окно.
 const FORBIDDEN = new Set(["f5", "ctrl+r", "ctrl+shift+r", "ctrl+f5"]);
-const FIELD = "input:not([type=checkbox], [type=color], [type=button]), textarea, select";
+const FIELD = "input:not([type=checkbox], [type=button]), textarea, select";
+const PICTURE = "picture:";
 
 const name = (event) => {
   const key = event.code.replace(/^Key/, "").toLowerCase();
@@ -48,8 +49,24 @@ window.addEventListener("wheel", (event) => {
   event.preventDefault();
   dioxus.send(event.deltaY < 0 ? "ctrl+equal" : "ctrl+minus");
 }, { passive: false });
+// Снимок из буфера обмена. Сама картинка остаётся на странице.
+window.addEventListener("paste", (event) => {
+  const items = [...(event.clipboardData?.items ?? [])];
+  const picture = items.find((item) => item.type.startsWith("image/"))?.getAsFile();
+  if (!picture) return;
+  event.preventDefault();
+  dioxus.send(PICTURE + URL.createObjectURL(picture));
+});
+// Пока кнопка нажата, указатель принадлежит площадке, даже если вышел за её край.
+window.addEventListener("pointerdown", (event) => {
+  const area = event.target.closest?.("[data-holds]");
+  if (area && event.button === 0) area.setPointerCapture(event.pointerId);
+}, true);
 await new Promise(() => {});
 "#;
+
+/// Так начинается сообщение о вставленной картинке; дальше — её адрес.
+const PICTURE: &str = "picture:";
 
 /// Сдвиг стрелкой, в пикселях темы: обычный и с Shift.
 const STEP: f32 = 1.0;
@@ -59,12 +76,25 @@ pub fn use_keys(editor: Editor) {
     use_future(move || async move {
         let mut keys = document::eval(LISTENER);
         while let Ok(key) = keys.recv::<String>().await {
-            // На вопрос отвечают кнопками.
-            if editor.question.peek().is_none() {
+            let is_asked = editor.question.peek().is_some();
+            if let Some(source) = key.strip_prefix(PICTURE) {
+                paste(editor, source);
+            } else if !is_asked {
                 press(editor, &key);
+            } else if key == "escape" {
+                // На остальное отвечают кнопками.
+                files::dismiss(editor);
             }
         }
     });
+}
+
+/// Вставленный снимок открывает подбор цветов, если окно не ждёт другого ответа.
+fn paste(mut editor: Editor, source: &str) {
+    if matches!(*editor.question.peek(), None | Some(Question::Snapshot)) {
+        editor.menu.set(None);
+        editor.fit_snapshot(source.to_owned());
+    }
 }
 
 fn press(mut editor: Editor, key: &str) {

@@ -42,6 +42,10 @@ fn layout(project: &Project) -> String {
     text
 }
 
+/// Что REAPER красит в цвет трека, клипа и дубля: только сами клипы. Панель и
+/// название тема красит правилами, поэтому их битов здесь нет.
+const CLIP_TINT: u32 = 8 + 32 + 256;
+
 /// Общие настройки темы.
 fn header(project: &Project) -> String {
     let settings = &project.settings;
@@ -52,8 +56,7 @@ fn header(project: &Project) -> String {
         "use_pngs 1".to_owned(),
         "use_overlays 1".to_owned(),
         "warnings all".to_owned(),
-        // Цвет трека тема накладывает сама, правилами.
-        "tinttcp 0".to_owned(),
+        format!("tinttcp {CLIP_TINT}"),
         "tcp_showborders 0".to_owned(),
         "mcp_showborders 0".to_owned(),
         "trans_showborders 0".to_owned(),
@@ -168,5 +171,33 @@ fn colors(project: &Project) -> String {
             file.set_font(FontSlot::User(slot as u8), font);
         }
     }
+    for (slot, font) in window_fonts(project) {
+        file.set_font(slot, font);
+    }
     file.to_text()
+}
+
+/// На сколько шрифт окна крупнее основного — как в стандартной теме REAPER.
+const WINDOW_FONTS: [(FontSlot, u16); 5] = [
+    (FontSlot::Label, 0),
+    (FontSlot::LabelSmall, 2),
+    (FontSlot::Timeline, 1),
+    (FontSlot::MediaItem, 0),
+    // У времени REAPER берёт только название шрифта: размер он подбирает сам,
+    // чтобы надпись вошла в своё поле.
+    (FontSlot::Transport, 0),
+];
+
+/// Шрифты того, что REAPER рисует вне раскладки: линейка, названия клипов,
+/// подписи и время. Все они — шрифтом темы, иначе окно было бы набрано двумя.
+fn window_fonts(project: &Project) -> Vec<(FontSlot, Font)> {
+    let Some(main) = project.fonts.first() else {
+        return Vec::new();
+    };
+    let sized = |extra: u16| Font {
+        size: main.size + extra,
+        ..main.clone()
+    };
+    let fonts = WINDOW_FONTS.into_iter();
+    fonts.map(|(slot, extra)| (slot, sized(extra))).collect()
 }

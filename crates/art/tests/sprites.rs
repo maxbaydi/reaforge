@@ -364,13 +364,6 @@ fn a_shared_picture_takes_the_size_of_its_first_element() {
 }
 
 #[test]
-fn fonts_of_the_computer_are_listed_once() {
-    let faces = art::font_faces();
-    assert!(!faces.is_empty());
-    assert!(faces.windows(2).all(|pair| pair[0] < pair[1]));
-}
-
-#[test]
 fn picture_does_not_cover_the_background_of_a_text() {
     // Картинка сильнее цвета фона, даже если она прозрачна.
     let mut project = Project::starter();

@@ -69,6 +69,15 @@ button:disabled { opacity: .45; cursor: default; }
 .layers .group .name { font-weight: 600; }
 .layers li:hover { background: var(--raised); }
 .layers li:has(.name[aria-pressed=true]) { background: #4a3a1f; }
+/* Пока слой несут, половины строк — места, куда его положить. */
+.layers li { position: relative; }
+.gap { position: absolute; left: 0; right: 0; height: 50%; z-index: 1; cursor: grabbing; }
+.gap.above { top: 0; }
+.gap.below { bottom: 0; }
+.gap.indent { right: auto; width: calc((var(--depth) + 1) * 14px); }
+.landing { position: absolute; left: calc(var(--depth) * 14px + 8px); right: 0; height: 2px; border-radius: 1px; background: var(--lamp); pointer-events: none; z-index: 2; }
+.landing.above { top: -1px; }
+.landing.below { bottom: -1px; }
 .eye { width: 24px; height: 24px; padding: 0; background: none; flex: none; opacity: 0; }
 .eye::before { content: ""; display: block; width: 8px; height: 8px; margin: auto; border-radius: 50%; border: 1.5px solid var(--quiet); }
 .eye[aria-pressed=true]::before { background: var(--quiet); }
@@ -110,11 +119,13 @@ button:disabled { opacity: .45; cursor: default; }
 .goal[data-over=true], .window-button[data-over=true] { outline: 2px solid var(--guide); background: #4cc3ff33; }
 .invitation { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 11; padding: 9px 16px; border-radius: 8px; background: var(--guide); color: #06202c; font-weight: 600; pointer-events: none; }
 .menu-shade { position: fixed; inset: 0; z-index: 15; }
-/* Меню не выходит за окно, какой бы высоты оно ни было. */
-.menu { position: absolute; left: calc(var(--x) + 6px); top: var(--y); translate: min(0px, 100vw - var(--x) - 100% - 14px) min(0px, 100vh - var(--y) - 100% - 8px); width: 304px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 8px 6px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 12px 34px #000a; }
+@keyframes appear { from { opacity: 0; } }
+/* Верх меню стоит твёрдо: раскрытое внутри уходит в прокрутку, и строки не
+   убегают из-под руки. */
+.menu { position: absolute; left: var(--left); top: var(--top); width: 304px; max-height: calc(100vh - var(--top) - 8px); overflow-y: auto; padding: 8px 6px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 12px 34px #000a; animation: appear .12s; }
 .menu > :not([role=menuitem], hr) { margin-left: 10px; margin-right: 10px; }
 .menu .subject { margin-top: 2px; }
-.menu .slider { grid-template-columns: 92px 1fr 56px; min-height: 28px; }
+.menu .slider { grid-template-columns: 96px 1fr 56px; min-height: 28px; }
 .menu > [role=menuitem] { display: flex; justify-content: space-between; gap: 18px; width: 100%; padding: 6px 10px; background: none; text-align: left; }
 .menu > [role=menuitem]:is(:hover, :focus-visible) { background: var(--raised); outline: none; }
 .frequent.swatches { grid-template-columns: repeat(9, 1fr); margin: 2px 0 10px; }
@@ -139,6 +150,7 @@ button:disabled { opacity: .45; cursor: default; }
 .ruled > span::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--lamp); vertical-align: 1px; }
 .inherited > :not(span) { opacity: .5; }
 .swatch { display: flex; align-items: center; gap: 7px; padding: 3px 7px; min-width: 0; background: var(--ground); border: 1px solid var(--line); overflow: hidden; white-space: nowrap; text-align: left; }
+.swatch span { overflow: hidden; text-overflow: ellipsis; }
 .swatch i { flex: none; width: 14px; height: 14px; border-radius: 3px; box-shadow: inset 0 0 0 1px #fff3; }
 .colors { margin: 4px 0 10px; padding: 8px; border-radius: 6px; background: var(--ground); }
 .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; margin-bottom: 6px; }
@@ -163,10 +175,30 @@ h3 { margin: 12px 0 2px; font-size: 12px; font-weight: 600; color: var(--quiet);
 .group:first-child h3 { margin-top: 0; }
 .slider { display: grid; grid-template-columns: 96px 1fr 62px; align-items: center; gap: 10px; min-height: 30px; }
 .slider span { color: var(--quiet); line-height: 1.25; }
+.slider :is([type=number], i) { grid-area: 1 / 3; }
+.slider i { justify-self: end; padding-right: 9px; color: var(--quiet); font-style: normal; pointer-events: none; }
+/* На месте единицы появляются стрелки поля. */
+.slider input:is(:hover, :focus) + i { visibility: hidden; }
 input[type=range] { width: 100%; accent-color: var(--lamp); }
 input[type=number], input[type=text]:not(.title), select { width: 100%; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--ground); font-variant-numeric: tabular-nums; }
 input[type=checkbox] { accent-color: var(--lamp); width: 16px; height: 16px; }
-input[type=color] { width: 40px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: none; }
+.code { display: grid; grid-template-columns: 28px 1fr; gap: 5px; }
+.code button, .code button:hover:not(:disabled) { padding: 0; border-radius: 4px; box-shadow: inset 0 0 0 1px #fff2; }
+.code [aria-expanded=true] { outline: 2px solid var(--lamp); outline-offset: 1px; }
+.picker { margin: 4px 0 12px; }
+.faces { display: grid; gap: 6px; margin: 4px 0 12px; }
+.faces .list { max-height: 216px; overflow-y: auto; border: 1px solid var(--line); border-radius: 5px; background: var(--ground); }
+/* Шрифт каждой строки грузится, только когда она на виду. */
+.faces [role=option] { display: block; width: 100%; padding: 4px 8px; border-radius: 0; background: none; text-align: left; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; content-visibility: auto; contain-intrinsic-size: auto 29px; }
+.faces [role=option]:hover, .faces [role=option][aria-selected=true] { background: var(--raised); }
+.faces [role=option] i { margin-left: 8px; color: var(--quiet); font: 11px "Segoe UI", sans-serif; }
+.hint.warning { color: var(--lamp); }
+/* То, что рисует сам REAPER, набрано шрифтом темы. */
+.parts { font-family: var(--theme-font), "Segoe UI", sans-serif; }
+.tones { position: relative; height: 128px; border-radius: 5px; cursor: crosshair; touch-action: none; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--pure)); }
+.tones i { position: absolute; width: 14px; height: 14px; margin: -7px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #0008; pointer-events: none; }
+.hue { appearance: none; width: 100%; height: 10px; margin: 9px 0 0; border-radius: 5px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.hue::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; background: none; box-shadow: 0 0 0 1px #0008; }
 .choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .choices button { padding: 4px 10px; color: var(--quiet); }
 .choices [aria-pressed=true], .choices [aria-pressed=true]:hover { background: var(--lamp); color: var(--on-lamp); }
@@ -179,7 +211,6 @@ input[type=color] { width: 40px; height: 24px; padding: 0; border: 1px solid var
 .card { position: relative; margin: 0 -8px 8px; padding: 6px 8px 8px; border-radius: 6px; background: var(--ground); }
 .card .field > :not(span) { background: var(--surface); }
 .card > .tool { margin-left: auto; }
-.color input { justify-self: end; }
 
 .preset { position: relative; }
 .preset > .tool { position: absolute; right: -2px; top: -2px; width: 18px; height: 18px; border-radius: 50%; background: var(--raised); opacity: 0; }
@@ -223,8 +254,9 @@ i.sign { background: currentColor; mask: var(--drawing) center / contain no-repe
 
 .mock { display: grid; grid-template: 30px 20px 26px 170px 24px 150px 34px / 140px 1fr 170px; width: 700px; box-shadow: 0 0 0 1px #000, 0 10px 30px #0006; overflow: hidden; }
 .spot { position: relative; cursor: pointer; }
-.spot:hover { box-shadow: inset 0 0 0 1px #ffffff80; }
-.spot[data-chosen=true] { outline: 1.5px solid var(--lamp); outline-offset: -1px; z-index: 1; }
+/* Подсвечено только то, что выберет щелчок, а не всё, что под ним. */
+.spot:hover:not(:has(.spot:hover, .board:hover, .window-button:hover)) { box-shadow: inset 0 0 0 1px #ffffff80; }
+.spot[data-chosen=true] { outline: 1.5px solid var(--lamp); outline-offset: -1px; }
 .parts .word { display: inline-block; padding: 0 4px; white-space: pre; }
 .parts .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; padding: 0 10px; }
 .parts .lane { grid-column: 2 / -1; }
@@ -232,7 +264,10 @@ i.sign { background: currentColor; mask: var(--drawing) center / contain no-repe
 .parts .marker { position: absolute; left: 350px; width: 9px; top: 3px; bottom: 3px; }
 .parts .ruler { grid-column: 2 / -1; overflow: hidden; }
 .parts .loop { position: absolute; left: 60px; width: 200px; top: 0; height: 8px; }
-.parts .ticks { position: absolute; left: 6px; bottom: 1px; white-space: pre; font-size: 11px; word-spacing: 38px; }
+/* Такт и его время: REAPER пишет их у своей риски в две строки. */
+.parts .tick { position: absolute; top: 3px; bottom: 0; display: flex; flex-direction: column; justify-content: end; padding: 0 0 2px 3px; border-left: 1px solid; line-height: 1; white-space: nowrap; }
+.parts .tick b { font-size: 11px; font-weight: 400; }
+.parts .tick small { font-size: 8px; opacity: .85; }
 .parts .tracks { grid-column: 1; grid-row: 2 / 5; padding-top: 46px; }
 .parts .track { height: 42px; margin-bottom: 1px; padding: 10px 6px; }
 .parts .arrange { grid-column: 2 / -1; overflow: hidden; }
@@ -257,15 +292,53 @@ i.sign { background: currentColor; mask: var(--drawing) center / contain no-repe
 .parts .play { left: 470px; }
 .parts .docker { grid-column: 1 / -1; display: flex; align-items: end; gap: 2px; padding: 0 6px; }
 .parts .tab { padding: 1px 8px; border-radius: 3px 3px 0 0; font-size: 12px; }
-.parts .midi { grid-column: 1 / 3; overflow: hidden; }
-.parts .midi-ruler { height: 20px; font-size: 11px; word-spacing: 60px; line-height: 20px; }
-.parts .sharp { position: absolute; left: 0; right: 0; height: 18px; }
-.parts .first { top: 40px; }
-.parts .second { top: 94px; }
-.parts .note { position: absolute; height: 14px; width: 80px; border-radius: 2px; }
-.parts .note.one { left: 60px; top: 60px; }
-.parts .note.two { left: 180px; top: 42px; }
-.parts .note.three { left: 300px; top: 78px; }
+/* Редактор MIDI: слева клавиатура, справа линейка, ряды клавиш и дорожка Velocity. */
+.midi-editor { display: grid; grid-template: auto 22px 1fr 6px 54px auto auto / 92px 1fr auto; flex: 1; min-height: 0; font-size: 10px; overflow: hidden; }
+.mock .midi-editor { grid-column: 1 / 3; grid-template-rows: 0 18px 1fr 4px 34px 0 0; }
+.mock .midi-editor :is(.tools, .foot, .scroll.across) { display: none; }
+.midi-editor .tools { grid-column: 1 / -1; display: flex; gap: 1px; padding: 1px 4px; overflow: hidden; }
+/* Поле клавиатуры доходит до нижней полосы прокрутки, как в REAPER. */
+.midi-editor .left { grid-area: 2 / 1 / 7 / 2; display: grid; grid-template-rows: subgrid; }
+.midi-editor .boxes { display: flex; align-items: center; gap: 6px; padding: 0 8px; }
+.midi-editor .boxes i { flex: 1; max-width: 28px; height: 12px; background: #0000008c; }
+.midi-editor .piano { overflow: hidden; }
+.midi-editor .black-key { position: absolute; left: 0; }
+/* Линия между клавишами тонкая, а попасть по ней можно и рядом. */
+.midi-editor .key-line { position: absolute; right: 0; height: 3px; margin-top: -1px; padding: 1px 0; background-clip: content-box !important; }
+.midi-editor .key-name { position: absolute; right: 3px; display: grid; align-items: center; font-size: 9px; }
+.midi-editor .lane-buttons { display: grid; align-content: space-between; padding-bottom: 3px; }
+.midi-editor .lane-buttons .boxes { height: 18px; }
+.midi-editor .lane-button { display: flex; align-items: center; justify-content: space-between; margin: 0 6px 0 4px; padding: 0 2px; border: 1px solid; line-height: 14px; }
+.midi-editor .lane-button b { font-weight: 400; }
+.midi-editor .roll-ruler { grid-area: 2 / 2; overflow: hidden; }
+.midi-editor .beat { position: absolute; bottom: 1px; padding-left: 3px; font-size: 8px; line-height: 1; opacity: .8; }
+.midi-editor .beat.bar { top: 4px; border-left: 1px solid; font-size: 11px; opacity: 1; }
+.midi-editor .loop { top: auto; bottom: 0; height: 3px; opacity: .6; }
+/* Головка курсора правки: треугольник остриём вниз. */
+.midi-editor .head { position: absolute; bottom: 0; width: 0; height: 0; margin-left: -4px; border: solid transparent; border-width: 6px 5px 0; border-top-color: currentColor; background: none !important; }
+.midi-editor .roll { grid-area: 3 / 2; position: relative; display: flex; flex-direction: column; overflow: hidden; }
+.midi-editor .pitch { flex: 1; min-height: 0; }
+.midi-editor .outside { position: absolute; inset: 0 auto 0 0; }
+.midi-editor .octave, .midi-editor .center { position: absolute; left: 0; right: 0; height: 3px; margin-top: -1px; padding: 1px 0; background-clip: content-box !important; }
+.midi-editor .center { top: 50%; }
+/* REAPER красит выделение времени поверх рядов, почти прозрачно. */
+.midi-editor .time-selection { position: absolute; top: 0; bottom: 0; opacity: .14; }
+.midi-editor .note { position: absolute; border: 1px solid #000; }
+/* Светлая кромка сверху, как у ноты в REAPER. */
+.midi-editor .note::after { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: #ffffff59; }
+.midi-editor .strip { grid-area: 4 / 2; background: #0f1012; }
+.midi-editor .cc { grid-area: 5 / 2; overflow: hidden; }
+.midi-editor .edge { position: absolute; left: 0; right: 0; height: 3px; }
+.midi-editor .above { top: 0; }
+.midi-editor .below { bottom: 0; }
+/* Столбик силы нажатия с круглой головкой. */
+.midi-editor .velocity { position: absolute; bottom: 3px; width: 2px; max-height: calc(100% - 9px); }
+.midi-editor .velocity::before { content: ""; position: absolute; left: -2px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: inherit; }
+.midi-editor .scroll.along { grid-area: 2 / 3 / 6 / 4; }
+.midi-editor .scroll.across { grid-area: 6 / 2; }
+.midi-editor .foot { grid-area: 7 / 1 / 8 / -1; display: flex; align-items: center; gap: 4px; padding: 3px 6px; white-space: nowrap; overflow: hidden; }
+/* Списки в нижней строке рисует Windows: тема их не меняет. */
+.midi-editor .foot i { min-width: 46px; margin-right: 8px; padding: 0 4px; border: 1px solid #7a7a7a; background: #fff; color: #000; font-style: normal; line-height: 14px; }
 .parts .list { padding: 4px 0; font-size: 12px; }
 .parts .cell { height: 24px; padding: 3px 8px; }
 .parts .divider { height: 3px; padding: 1px 0; background-clip: content-box !important; }
@@ -280,15 +353,30 @@ i.sign { background: currentColor; mask: var(--drawing) center / contain no-repe
 .whole > .hint { margin: 0 0 8px; }
 .whole > .windows { width: 0; min-width: 100%; margin-top: 32px; }
 .reaper { box-shadow: 0 0 0 1px #000, 0 10px 30px #0006; }
-.reaper :is(.bar, .toolbar, .lane, .ruler, .docker, .aside, .clip-place, .envelope, .echo, .grid, .cursor) { zoom: var(--zoom); }
+.reaper :is(.bar, .toolbar, .lane, .ruler, .docker, .aside, .clip-place, .envelope, .echo, .grid, .cursor, .scroll) { zoom: var(--zoom); }
 .reaper .bar { height: 26px; }
-.reaper .toolbar { display: flex; gap: 1px; padding: 0 8px 4px; }
-.reaper .lane { height: 20px; }
-.reaper .ruler { height: 26px; }
+/* Тулбар и линейка одной высоты: под ними начинаются треки и их дорожки. */
+.reaper .toolbar { display: grid; grid-template-columns: repeat(7, max-content); align-content: start; gap: 1px; height: 74px; padding: 2px 6px; }
+.reaper .lane { height: 36px; }
+.reaper .ruler { height: 38px; }
+.reaper .tick b { font-size: 12px; }
+.reaper .tick small { font-size: 9px; }
 .reaper .middle { display: grid; grid-template-columns: max-content 1fr; }
-.reaper .column { padding: calc(46px * var(--zoom)) 0 calc(24px * var(--zoom)); }
+.reaper .column { padding: 0 0 calc(24px * var(--zoom)); }
 .reaper .timeline { display: flex; flex-direction: column; min-width: 0; }
-.reaper .arrange { position: relative; flex: 1; }
+.reaper .view { flex: 1; display: grid; grid-template: 1fr auto / 1fr auto; min-height: 0; }
+/* Общие правила `.parts` ставят аранжировку во вторую колонку образца цветов. */
+.reaper .arrange { position: relative; grid-column: 1; overflow: hidden; }
+/* Нижняя панель увеличена целиком: её части второй раз увеличивать не нужно. */
+.reaper .aside :is(.grid, .cursor, .scroll) { zoom: 1; }
+.reaper .docker { align-items: start; }
+.reaper .docker .tab { border-radius: 0 0 3px 3px; }
+/* Полосы прокрутки аранжировки: справа и снизу. */
+.scroll { cursor: pointer; }
+.scroll.along { width: 17px; }
+.scroll.across { grid-column: 1; height: 17px; }
+.scroll:hover { box-shadow: inset 0 0 0 1px #ffffff80; }
+.scroll[data-chosen=true] { outline: 1.5px solid var(--lamp); outline-offset: -1px; }
 .reaper .board { box-shadow: none; }
 .reaper .board[data-open=true] { z-index: 2; }
 .reaper .row-lane { position: relative; overflow: hidden; }
@@ -330,6 +418,19 @@ i.sign { background: currentColor; mask: var(--drawing) center / contain no-repe
 .source { display: grid; gap: 2px; padding: 9px 12px; text-align: left; }
 .source b { font-weight: 600; }
 .source span { color: var(--quiet); }
+.source .strip { height: 10px; margin: 5px 0 0; }
+.dialog.wide { width: min(1180px, 96vw); }
+.snapshot { display: grid; grid-template-columns: 1fr 210px; gap: 18px; margin-bottom: 16px; }
+.picture { position: relative; display: grid; place-items: center; min-width: 0; min-height: 200px; overflow: hidden; border-radius: 6px; background: var(--ground); }
+.picture canvas { max-width: 100%; max-height: calc(100vh - 230px); cursor: crosshair; }
+.picture .loupe { position: absolute; left: 18px; top: 18px; max-width: none; border: 2px solid #fff; border-radius: 6px; box-shadow: 0 6px 18px #000a; pointer-events: none; }
+.picture .loupe[hidden] { display: none; }
+.found-colors { overflow-y: auto; max-height: calc(100vh - 230px); padding-right: 6px; }
+.found-colors h3:first-child { margin-top: 0; }
+.found-color { display: flex; align-items: center; gap: 9px; width: 100%; padding: 3px 6px; background: none; text-align: left; }
+.found-color i { width: 26px; height: 16px; border-radius: 3px; box-shadow: inset 0 0 0 1px #fff3; }
+.found-color[aria-pressed=true], .found-color[aria-pressed=true]:hover { background: #4a3a1f; }
+.answers .aside { margin-right: auto; }
 .answers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
 .failure { margin: auto; max-width: 60ch; padding: 32px; }

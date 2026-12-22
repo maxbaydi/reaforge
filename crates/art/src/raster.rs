@@ -1,6 +1,5 @@
 //! Из векторного рисунка — в пиксели.
 
-use std::collections::BTreeSet;
 use std::sync::{Arc, LazyLock};
 
 use image::RgbaImage;
@@ -17,13 +16,6 @@ static FONTS: LazyLock<Arc<Database>> = LazyLock::new(|| {
 });
 static FONT_RESOLVER: LazyLock<FontdbResolver> =
     LazyLock::new(|| FontdbResolver::new(|| FONTS.clone()));
-
-/// Названия шрифтов этого компьютера по алфавиту.
-pub fn font_faces() -> Vec<String> {
-    let families = FONTS.faces().filter_map(|face| face.families.first());
-    let names: BTreeSet<&String> = families.map(|(name, _)| name).collect();
-    names.into_iter().cloned().collect()
-}
 
 /// Рисунок любого из поддерживаемых видов.
 pub(crate) enum Artwork {

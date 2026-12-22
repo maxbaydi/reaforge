@@ -5,12 +5,22 @@ use project::{Paint, Palette, Role};
 use theme_io::Color;
 
 use crate::editor::editor;
-use crate::fields::Source;
+use crate::fields::{SliderField, Source};
 use crate::icon::{ADD, Icon, LESS};
-use crate::input::{Input, Kind};
+use crate::picker::{ColorField, reveal};
 use crate::text::t;
 
 const OPAQUE: u8 = u8::MAX;
+/// Непрозрачность в окне — проценты.
+pub const WHOLE: f32 = 100.0;
+
+pub fn percent(alpha: u8) -> f32 {
+    (f32::from(alpha) / f32::from(OPAQUE) * WHOLE).round()
+}
+
+pub fn share(percent: f32) -> u8 {
+    (percent / WHOLE * f32::from(OPAQUE)).round() as u8
+}
 
 /// Название цвета палитры.
 pub fn role(role: Role) -> &'static str {
@@ -107,11 +117,12 @@ pub fn PaintField(
             span { "{name}" }
             button {
                 class: "swatch",
+                title: "{shown}",
                 "aria-label": "{name}",
                 "aria-expanded": "{open}",
                 onclick: move |_| open.toggle(),
                 i { style: color.map(|color| format!("background:{color}")) }
-                "{shown}"
+                span { "{shown}" }
             }
         }
         if open() {
@@ -136,10 +147,8 @@ fn Colors(
         Some([r, g, b, _]) => Color::new(r, g, b),
         None => palette.color(Role::Accent),
     };
-    let current = value.map_or(OPAQUE, alpha);
-    let percent = (f32::from(current) / f32::from(OPAQUE) * 100.0).round();
     rsx! {
-        div { class: "colors",
+        div { class: "colors", "data-unseen": "true", onmounted: reveal,
             div { class: "swatches",
                 for known in Role::ALL {
                     RoleSwatch { key: "{known:?}", known, value, onchange }
@@ -156,37 +165,19 @@ fn Colors(
                     }
                 }
             }
-            label { class: "field",
-                span { {t("Свой цвет", "Own color")} }
-                Input {
-                    kind: Kind::Color,
-                    name: t("Свой цвет", "Own color"),
-                    value: "{custom}",
-                    oninput: move |text: String| {
-                        if let Ok(color) = text.parse() {
-                            keep(Paint::solid(color));
-                        }
-                    },
-                    onchange: move |_| editor.finish(),
-                }
+            ColorField {
+                name: t("Свой цвет", "Own color"),
+                value: custom,
+                onchange: move |color| keep(Paint::solid(color)),
             }
-            if !opaque {
-                label { class: "field",
-                    span { {t("Непрозрачность", "Opacity")} " {percent} %" }
-                    Input {
-                        kind: Kind::Range,
-                        name: t("Непрозрачность", "Opacity"),
-                        min: "0",
-                        max: "{OPAQUE}",
-                        value: "{current}",
-                        disabled: value.is_none(),
-                        oninput: move |text: String| {
-                            if let (Some(paint), Ok(alpha)) = (value, text.parse()) {
-                                onchange.call(with_alpha(paint, alpha));
-                            }
-                        },
-                        onchange: move |_| editor.finish(),
-                    }
+            if let Some(paint) = value.filter(|_| !opaque) {
+                SliderField {
+                    name: t("Непрозрачность", "Opacity"),
+                    unit: "%",
+                    value: percent(alpha(paint)),
+                    min: 0.0,
+                    max: WHOLE,
+                    onchange: move |value| onchange.call(with_alpha(paint, share(value))),
                 }
             }
         }

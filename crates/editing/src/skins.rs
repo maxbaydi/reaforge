@@ -127,8 +127,24 @@ pub fn paint(project: &mut Project, images: &[String], format: Format, plate: &s
         }
         None => None,
     };
+    if let Some(id) = id {
+        set_paint(project, &id, paint);
+    }
+}
+
+/// Красит вид этих картинок вместе со всеми, кто им нарисован.
+pub fn paint_all(project: &mut Project, images: &[String], format: Format, paint: Paint) {
+    let known = images
+        .first()
+        .and_then(|image| skin_for(project, image, format));
+    if let Some(id) = known.map(|skin| skin.id.clone()) {
+        set_paint(project, &id, paint);
+    }
+}
+
+fn set_paint(project: &mut Project, id: &str, paint: Paint) {
     let mut skins = project.art.skins.iter_mut();
-    let skin = skins.find(|skin| Some(&skin.id) == id.as_ref());
+    let skin = skins.find(|skin| skin.id == id);
     if let Some(place) = skin.and_then(|skin| skin.shape.main_paint_mut()) {
         *place = paint;
     }

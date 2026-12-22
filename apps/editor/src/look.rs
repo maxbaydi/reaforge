@@ -1,7 +1,7 @@
 //! Вкладка «Вид»: чем нарисованы выбранный элемент или кнопка окна.
 
 use art::Slot;
-use catalog::{Format, Property, Window};
+use catalog::{Format, Kind, Property, Window};
 use dioxus::prelude::*;
 use preview::Thumb;
 use project::{Drawing, Picture, Project, suits};
@@ -12,6 +12,7 @@ use crate::files;
 use crate::glyph::GlyphField;
 use crate::icon::{self, IconButton};
 use crate::inspector::kind;
+use crate::meter::MeterScale;
 use crate::more::More;
 use crate::paint::PaintField;
 use crate::property::{PropertyRow, Shown};
@@ -21,7 +22,9 @@ use crate::stage::Page;
 use crate::subject::Subject;
 use crate::swap::Goal;
 use crate::text::t;
+use crate::tint::TrackTint;
 use crate::tools::Tools;
+use crate::unseen::Unseen;
 
 #[component]
 pub fn Look() -> Element {
@@ -69,7 +72,12 @@ pub fn Look() -> Element {
                 SkinBasics { key: "{format:?}", format, images }
             }
         }
+        if is_frame && has_looks {
+            TrackTint {}
+        }
+        MeterScale {}
         if let Some(Goal::Element(_, id)) = goal {
+            Unseen { id: id.clone() }
             Basics { id, has_look: !chosen.is_empty() }
         }
         More {
@@ -140,6 +148,14 @@ pub fn Basics(
                     is_inside: editing::parent(&design, &id).is_some(),
                     is_track: panel.is_track(),
                     shown: Shown::new(style, &view, rule, property),
+                }
+            }
+            if kind == Kind::StatusText {
+                p { class: "hint",
+                    {t(
+                        "Размер букв REAPER подбирает сам: чем больше поле, тем крупнее время.",
+                        "REAPER sizes the text itself: the larger the field, the larger the time.",
+                    )}
                 }
             }
         }

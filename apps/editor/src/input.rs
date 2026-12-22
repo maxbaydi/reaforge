@@ -5,7 +5,10 @@
 //! Поэтому [`Input`] помнит, что набрано, и пишет в поле лишь то, что пришло не из
 //! него: отмену, другой выбранный элемент, число, исправленное по пределам.
 
+use std::str::FromStr;
+
 use dioxus::prelude::*;
+use theme_io::Color;
 
 /// Что вводят.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -14,35 +17,44 @@ pub enum Kind {
     Text,
     Number,
     Range,
+    /// Код цвета.
     Color,
 }
 
 impl Kind {
     fn name(self) -> &'static str {
         match self {
-            Self::Text => "text",
+            Self::Text | Self::Color => "text",
             Self::Number => "number",
             Self::Range => "range",
-            Self::Color => "color",
         }
     }
 
-    /// В поле уже стоит это значение, пусть и записанное иначе: `1.50` и `1.5`.
+    /// В поле уже стоит это значение, пусть и записанное иначе: `1.50` и `1.5`,
+    /// `ff8` и `#ffff88`.
     fn holds(self, typed: &str, value: &str) -> bool {
-        let numbers = || Some((typed.parse::<f32>().ok()?, value.parse::<f32>().ok()?));
         typed == value
-            || self.is_numeric() && numbers().is_some_and(|(typed, value)| typed == value)
+            || match self {
+                Self::Text => false,
+                Self::Number | Self::Range => is_same::<f32>(typed, value),
+                Self::Color => is_same::<Color>(typed, value),
+            }
     }
 
     /// Набрано до конца. О недописанном числе — `30.` или `-` — браузер сообщает
     /// пустой строкой.
     fn is_complete(self, text: &str) -> bool {
-        !self.is_numeric() || text.parse::<f32>().is_ok()
+        match self {
+            Self::Text => true,
+            Self::Number | Self::Range => text.parse::<f32>().is_ok(),
+            Self::Color => text.parse::<Color>().is_ok(),
+        }
     }
+}
 
-    fn is_numeric(self) -> bool {
-        matches!(self, Self::Number | Self::Range)
-    }
+fn is_same<T: FromStr + PartialEq>(typed: &str, value: &str) -> bool {
+    let read = |text: &str| text.parse::<T>().ok();
+    read(typed).is_some_and(|typed| Some(typed) == read(value))
 }
 
 /// Что стоит в поле.
@@ -61,6 +73,9 @@ pub fn Input(
     /// Название для чтения вслух.
     name: String,
     value: String,
+    #[props(default)] min: Option<String>,
+    #[props(default)] max: Option<String>,
+    #[props(default)] step: Option<String>,
     /// Каждая правка.
     #[props(default)]
     oninput: EventHandler<String>,
@@ -109,6 +124,9 @@ pub fn Input(
             name,
             written: state.read().written.clone(),
             writes: state.read().writes,
+            min,
+            max,
+            step,
             oninput,
             onchange,
             onkeydown,
@@ -127,6 +145,9 @@ fn Field(
     written: String,
     /// Который раз окно пишет в поле: и прежнее значение бывает новой записью.
     writes: u32,
+    min: Option<String>,
+    max: Option<String>,
+    step: Option<String>,
     oninput: EventHandler<String>,
     onchange: EventHandler<String>,
     onkeydown: EventHandler<KeyboardEvent>,
@@ -137,6 +158,11 @@ fn Field(
         input {
             r#type: kind.name(),
             "aria-label": "{name}",
+            // Пределы раньше значения: записанное прежде них браузер втиснул бы в
+            // обычные 0–100.
+            min,
+            max,
+            step,
             value: "{written}",
             oninput: move |event| oninput.call(event.value()),
             onchange: move |event| onchange.call(event.value()),
@@ -175,6 +201,18 @@ mod tests {
     fn text_is_compared_letter_by_letter() {
         assert!(Kind::Text.holds("1.0", "1.0"));
         assert!(!Kind::Text.holds("1.0", "1"), "«1.0» и «1» — разные имена");
-        assert!(!Kind::Color.holds("#FFFFFF", "#ffffff"));
+    }
+
+    #[test]
+    fn a_color_may_be_written_in_different_ways() {
+        for (typed, value) in [
+            ("#FFFFFF", "#ffffff"),
+            ("ff8", "#ffff88"),
+            (" #123456", "#123456"),
+        ] {
+            assert!(Kind::Color.holds(typed, value), "{typed} и {value}");
+        }
+        assert!(!Kind::Color.holds("#123456", "#123457"));
+        assert!(!Kind::Color.is_complete("#1234"), "код ещё дописывают");
     }
 }

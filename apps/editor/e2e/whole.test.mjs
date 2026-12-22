@@ -59,6 +59,105 @@ describe("всё окно", () => {
     assert.ok(Math.abs(track.y - lane.y) < 1.5, `${track.y} и ${lane.y}`);
   });
 
+  test("части окна стоят там же, где в REAPER", async () => {
+    const box = (selector) => stage().locator(selector).first().boundingBox();
+    const [column, master, arrange, transport, mixer, tabs] = await Promise.all(
+      [".reaper .column", "[data-panel=MasterTrack]", ".reaper .arrange", "[data-panel=Transport]", "[data-panel=Mixer]", ".reaper .docker"].map(box),
+    );
+    // Главный тулбар — над треками, в два ряда; линейка — справа от него.
+    const buttons = await stage().locator(".reaper .toolbar [data-image]").evaluateAll((nodes) =>
+      nodes.map((node) => node.getBoundingClientRect()).map(({ x, y, right, bottom }) => ({ x, y, right, bottom })),
+    );
+    assert.equal(new Set(buttons.map((button) => Math.round(button.y))).size, 2, "тулбар не в два ряда");
+    for (const button of buttons) {
+      assert.ok(button.right <= column.x + column.width + 1 && button.bottom <= master.y + 1, "кнопка тулбара не над треками");
+    }
+    const ruler = await box(".reaper .ruler");
+    assert.ok(ruler.x >= column.x + column.width - 1 && Math.abs(ruler.y + ruler.height - master.y) < 1.5);
+    assert.deepEqual(await stage().locator(".reaper .tick b").allInnerTexts(), ["1.1", "2.1", "3.1", "4.1"]);
+    // Транспорт — между аранжировкой и микшером, вкладки — под микшером.
+    assert.ok(transport.y >= arrange.y + arrange.height && transport.y + transport.height <= mixer.y + 1);
+    assert.ok(tabs.y >= mixer.y + mixer.height - 1);
+    // Полосы прокрутки — справа и снизу от аранжировки.
+    const [along, across] = await Promise.all([".scroll.along", ".scroll.across"].map(box));
+    assert.ok(Math.abs(along.x - (arrange.x + arrange.width)) < 1.5 && Math.abs(across.y - (arrange.y + arrange.height)) < 1.5);
+    assert.ok(arrange.width > 300 && arrange.height > 200, "аранжировку не видно");
+  });
+
+  test("время в транспорте написано так же, как в REAPER", async () => {
+    const status = piece("Transport", "status");
+    const look = (node) => node.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { size: parseFloat(style.fontSize), weight: style.fontWeight, box: element.getBoundingClientRect().toJSON() };
+    });
+    const [field, time, state] = await Promise.all([look(status), look(status.locator("b")), look(status.locator("span"))]);
+    assert.equal(await status.locator("span").innerText(), "[Stopped]");
+    // Время — жирным у левого края, состояние — у правого и мельче.
+    assert.equal(time.weight, "700");
+    assert.ok(time.box.x - field.box.x < 4 && field.box.right - state.box.right < 4);
+    assert.ok(state.size < time.size);
+    // Размер REAPER подбирает по полю: поле шаблона 220×32.
+    assert.ok(Math.abs(time.size - 13.6) < 0.5, `размер ${time.size}`);
+  });
+
+  test("в полосах микшера видны эффекты и посылы", async () => {
+    const area = piece("Mixer", "extmixer.position");
+    assert.deepEqual(await area.locator("[data-list=fxlist] .rf-row").allInnerTexts().then((rows) => rows.slice(0, 2)), ["ReaEQ", "ReaComp"]);
+    assert.equal(await area.locator("[data-list=sendlist] .rf-row").first().innerText(), "Reverb");
+    // Строки не выходят за свою область.
+    const [box, last] = await Promise.all([area.boundingBox(), area.locator(".rf-row").last().boundingBox()]);
+    assert.ok(last.y + last.height <= box.y + box.height + 0.5);
+  });
+
+  test("редактор MIDI собран из тех же частей, что в REAPER", async () => {
+    const midi = stage().locator(".midi-editor");
+    const count = (selector) => midi.locator(selector).count();
+    // Клавиатура: шесть чёрных клавиш на четырнадцать рядов и подпись «до».
+    assert.equal(await count(".black-key"), 6);
+    assert.equal(await count(".roll .pitch"), 14);
+    assert.equal(await midi.locator(".key-name").innerText(), "C4");
+    // Сетка трёх видов: такты, доли и между долями.
+    for (const [key, lines] of [["midi_grid2", 3], ["midi_grid3", 9], ["midi_grid1", 12]]) {
+      assert.equal(await count(`.roll .grid[data-key=${key}]`), lines, key);
+    }
+    // Ноты: обычные, выбранные и выключенная; у каждой столбик на дорожке Velocity.
+    for (const [key, notes] of [["midi_notebg", 9], ["midi_notefg", 2], ["midi_notemute", 1]]) {
+      assert.equal(await count(`.note[data-key=${key}]`), notes, key);
+      assert.equal(await count(`.velocity[data-key=${key}]`), notes, key);
+    }
+    // Ряды выбранных нот подсвечены: белая клавиша и чёрная — каждая своим цветом.
+    assert.equal(await count(".pitch[data-key=midi_selpitch1]"), 1);
+    assert.equal(await count(".pitch[data-key=midi_selpitch2]"), 1);
+    // Ноты стоят в своих рядах и не выходят за сетку.
+    const [roll, notes] = await Promise.all([
+      midi.locator(".roll").boundingBox(),
+      midi.locator(".note").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON())),
+    ]);
+    for (const note of notes) {
+      assert.ok(note.x >= roll.x - 0.5 && note.right <= roll.x + roll.width + 0.5 && note.y >= roll.y - 0.5 && note.bottom <= roll.y + roll.height + 0.5);
+    }
+    assert.ok((await count(".tools [data-image]")) >= 8, "нет тулбара редактора MIDI");
+  });
+
+  test("щелчок по ноте открывает её цвет", async () => {
+    await stage().locator(".midi-editor .note[data-key=midi_notebg]").first().click();
+    await page.locator(".inspector [data-color=midi_notebg][data-chosen=true]").waitFor();
+    await button("Всё окно").click();
+  });
+
+  test("клип MIDI показывает ноты, а не волну", async () => {
+    const path = stage().locator(".clip-place", { hasText: "Bass MIDI" }).locator(".wave path");
+    const drawing = await path.getAttribute("d");
+    // Каждая нота — замкнутый прямоугольник.
+    assert.equal(drawing.split("M").length - 1, 16);
+    assert.ok(drawing.includes("z") && !drawing.includes("L"));
+  });
+
+  test("полоса прокрутки открывает свой вид", async () => {
+    await stage().locator(".scroll.across").first().click();
+    await subject("Полосы прокрутки");
+  });
+
   test("щелчок по любому элементу открывает его вид", async () => {
     await piece("Mixer", "mute").click();
     await subject("Мьют");
@@ -136,7 +235,13 @@ describe("всё окно", () => {
     await menu().getByRole("button", { name: "Сделать так у всех", exact: true }).click();
     await until(async () => (await picture(solo)) !== before, "остальные прежние");
     await menu().locator("[aria-pressed=true]", { hasText: "У всех таких" }).waitFor();
+    // Раз выбраны все, следующий цвет тоже для всех.
+    const shared = await picture(solo);
+    await menu().getByRole("button", { name: "Мониторинг", exact: true }).first().click();
+    await until(async () => (await picture(solo)) !== shared, "цвет снова только у одной");
+    await menu().locator("[aria-pressed=true]", { hasText: "У всех таких" }).waitFor();
     // Отменить можно, не закрывая меню.
+    await page.keyboard.press("Control+z");
     await page.keyboard.press("Control+z");
     await page.keyboard.press("Control+z");
     await until(async () => (await picture(solo)) === before, "отмена не вернула кнопки");
@@ -157,9 +262,9 @@ describe("всё окно", () => {
 
   test("из строки цветов открывается вся палитра", async () => {
     await piece("Mixer", "volume").click({ button: "right" });
-    assert.equal(await menu().getByLabel("Непрозрачность").count(), 0);
+    assert.equal(await menu().getByLabel("Непрозрачность", { exact: true }).count(), 0);
     await menu().getByRole("button", { name: "Все цвета" }).click();
-    await menu().getByLabel("Непрозрачность").waitFor();
+    await menu().getByLabel("Непрозрачность", { exact: true }).waitFor();
     await close();
   });
 
@@ -198,15 +303,17 @@ describe("всё окно", () => {
   });
 
   test("волна и огибающая такие, как их рисует REAPER", async () => {
-    const waves = stage().locator(".clip .wave path");
+    // У клипа MIDI вместо волны ноты: его проверяет отдельный тест.
+    const audio = stage().locator(".clip", { has: page.locator(".wave:not(.notes)") });
+    const waves = audio.locator(".wave path");
     const count = await waves.count();
-    assert.equal(count, await stage().locator(".clip").count());
+    assert.equal(count + 1, await stage().locator(".clip").count());
     const shapes = new Set();
     for (let index = 0; index < count; index += 1) {
       const wave = waves.nth(index);
       assert.notEqual(await color(wave, "fill"), "none", "волна — одна линия");
       shapes.add(await wave.getAttribute("d"));
-      const [inner, outer] = [await wave.boundingBox(), await stage().locator(".clip").nth(index).boundingBox()];
+      const [inner, outer] = [await wave.boundingBox(), await audio.nth(index).boundingBox()];
       assert.ok(inner.x >= outer.x - 1 && inner.x + inner.width <= outer.x + outer.width + 1, "волна шире клипа");
       assert.ok(inner.width > outer.width * 0.95, "волна не до конца клипа");
       assert.ok(inner.height > outer.height * 0.5, "волна слишком низкая");

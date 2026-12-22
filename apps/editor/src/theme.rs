@@ -7,11 +7,14 @@ use library::{IconError, Iconify, Item, OWN, Part, SIGN_SETS, SignSet, Signs};
 use project::{Palette, Role};
 
 use crate::editor::{Editor, Notice, editor};
-use crate::fields::{Choice, ColorField, TextField};
+use crate::fields::{Choice, TextField};
 use crate::files;
+use crate::font::ThemeFont;
+use crate::icon::{Icon, PIPETTE};
 use crate::messages;
 use crate::more::More;
 use crate::paint::role;
+use crate::picker::ColorField;
 use crate::settings;
 use crate::setup::{Fonts, Parameters, Sizes};
 use crate::skins::{RemoveItem, keep};
@@ -22,6 +25,7 @@ pub fn Theme() -> Element {
     rsx! {
         Palettes {}
         SignSets {}
+        ThemeFont {}
         More {
             OwnPalette {}
             Colors {}
@@ -65,6 +69,22 @@ fn Palettes() -> Element {
                     }
                 }
             }
+            button { class: "add", onclick: move |_| editor.show_snapshot(),
+                Icon { drawing: PIPETTE }
+                {t("Цвета со снимка…", "Colors from a screenshot…")}
+            }
+        }
+    }
+}
+
+/// Полоска цветов палитры.
+#[component]
+pub fn Strip(palette: Palette) -> Element {
+    rsx! {
+        span { class: "strip",
+            for role in STRIP {
+                i { key: "{role:?}", style: "background:{palette.color(role)}" }
+            }
         }
     }
 }
@@ -105,8 +125,8 @@ fn is_same(a: &Palette, b: &Palette) -> bool {
 fn PaletteButton(item: Item, palette: Palette, chosen: bool) -> Element {
     let editor = editor();
     let name = t(item.names.0.clone(), item.names.1.clone());
-    let strip = STRIP.map(|role| palette.color(role));
     let is_own = item.is_own();
+    let shown = palette.clone();
     rsx! {
         div { class: "preset",
             button {
@@ -117,11 +137,7 @@ fn PaletteButton(item: Item, palette: Palette, chosen: bool) -> Element {
                     let palette = palette.clone();
                     editor.change(|project| project.palette = palette);
                 },
-                span { class: "strip",
-                    for (at , color) in strip.into_iter().enumerate() {
-                        i { key: "{at}", style: "background:{color}" }
-                    }
-                }
+                Strip { palette: shown }
                 "{name}"
             }
             if is_own {
@@ -131,12 +147,9 @@ fn PaletteButton(item: Item, palette: Palette, chosen: bool) -> Element {
     }
 }
 
-/// Все цвета палитры по назначению.
-#[component]
-fn Colors() -> Element {
-    let editor = editor();
-    let palette = editor.palette.read();
-    let groups: [(&str, &[Role]); 5] = [
+/// Назначения цветов: заголовок и то, что под ним.
+pub fn role_groups() -> [(&'static str, &'static [Role]); 5] {
+    [
         (
             t("Фоны", "Backgrounds"),
             &[
@@ -171,10 +184,17 @@ fn Colors() -> Element {
             t("Индикатор", "Meter"),
             &[Role::MeterLow, Role::MeterMid, Role::MeterHigh],
         ),
-    ];
+    ]
+}
+
+/// Все цвета палитры по назначению.
+#[component]
+fn Colors() -> Element {
+    let editor = editor();
+    let palette = editor.palette.read();
     rsx! {
         section {
-            for (title , roles) in groups {
+            for (title , roles) in role_groups() {
                 div { key: "{title}", class: "group",
                     h3 { {title} }
                     for known in roles.iter().copied() {

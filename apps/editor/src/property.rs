@@ -7,6 +7,7 @@ use project::{Flow, Style, Value};
 
 use crate::editor::editor;
 use crate::fields::{CheckField, NumberField, SelectField, Source};
+use crate::font::FontRows;
 use crate::icon::{self, IconButton};
 use crate::names;
 use crate::paint::PaintField;
@@ -49,7 +50,7 @@ impl Shown {
 }
 
 /// Куда сейчас пишет инспектор.
-fn target() -> Target {
+pub fn target() -> Target {
     let rule = *editor().rule.peek();
     rule.map_or(Target::Visible, Target::Rule)
 }
@@ -133,21 +134,6 @@ pub fn PropertyRow(
                 onchange: move |paint| write(Value::Paint(paint)),
             }
         },
-        Unit::Font => {
-            let fonts = editor.fonts.read();
-            let options = fonts
-                .iter()
-                .map(|font| format!("{} {}", font.face, font.size));
-            rsx! {
-                SelectField {
-                    name,
-                    source,
-                    options: options.collect::<Vec<_>>(),
-                    chosen: number.map(|number| number as usize - 1),
-                    onchange: move |index: usize| choose((index + 1) as f32),
-                }
-            }
-        }
         Unit::Factor | Unit::Mode if property != Property::Grow => {
             let options = options(property);
             let values: Vec<f32> = options.iter().map(|(value, _)| *value).collect();
@@ -172,23 +158,34 @@ pub fn PropertyRow(
             }
         },
     };
-    rsx! {
-        div { class: "property", "data-property": "{property:?}",
-            {field}
-            if can_reset {
-                IconButton {
-                    name: t("Убрать значение", "Clear the value"),
-                    drawing: icon::RESET,
-                    onclick: move |()| {
+    let reset = rsx! {
+        if can_reset {
+            IconButton {
+                name: t("Убрать значение", "Clear the value"),
+                drawing: icon::RESET,
+                onclick: {
+                    let id = id.clone();
+                    move |()| {
                         let view = editor.view.peek().clone();
                         editor.change_design(|design| {
                             if let Some(style) = editing::style_mut(design, &id) {
                                 editing::clear(style, &view, target(), property);
                             }
                         });
-                    },
-                }
+                    }
+                },
             }
+        }
+    };
+    if property.unit() == Unit::Font {
+        return rsx! {
+            FontRows { id, source, {reset} }
+        };
+    }
+    rsx! {
+        div { class: "property", "data-property": "{property:?}",
+            {field}
+            {reset}
         }
     }
 }

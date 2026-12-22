@@ -35,6 +35,8 @@ pub enum Action {
     Create(New),
     /// Иконка, которую несут на кнопку.
     Icon(Sign),
+    /// Строки списка слоёв. Место для них называет сам список.
+    Layer(Vec<String>),
     /// Край самой панели: меняется размер показа, а не проект.
     Panel(Grip),
 }
@@ -116,6 +118,9 @@ impl Drag {
             }
         }
         self.lines.clear();
+        if matches!(self.action, Action::Layer(_)) {
+            return Outcome::Still;
+        }
         self.home = None;
         match self.action.clone() {
             Action::Move { ids, .. } => Outcome::Design(self.moving(&ids, delta, keys)),
@@ -128,7 +133,7 @@ impl Drag {
                 }
                 Outcome::Still
             }
-            Action::Icon(_) => Outcome::Still,
+            Action::Icon(_) | Action::Layer(_) => Outcome::Still,
             Action::Panel(grip) => {
                 let stretch = |side, length: f32, delta: f32| match side {
                     Side::End => (length + delta).round().max(MIN_PANEL),
@@ -152,9 +157,7 @@ impl Drag {
         let mut design = self.design.clone();
         self.home = self.spot(ids).filter(|_| !keys.loose);
         if let Some((group, index)) = &self.home {
-            for (offset, id) in ids.iter().enumerate() {
-                editing::put(&mut design, id, group, index + offset);
-            }
+            editing::put(&mut design, ids, group, *index);
             return design;
         }
         let around = self.areas.around(ids.iter().map(String::as_str));
