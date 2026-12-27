@@ -34,6 +34,7 @@ pub fn installer(release: &Release, files: &[File]) -> Outcome<PathBuf> {
         .arg(option("/O", release.dist))
         .arg(format!("/F{name}"))
         .arg(format!("/DVersion={}", release.version))
+        .arg(format!("/DRepository={}", release.repository))
         .arg(option("/DFiles=", &folder))
         .arg(option("/DIcon=", &icon))
         .arg(release.root.join(SCRIPT))

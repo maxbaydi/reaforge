@@ -1,7 +1,7 @@
 # Выпуск программы
 
 **Статус:** active
-**Модули:** `tools/release/src/` — `main.rs`, `archive.rs`, `licenses.rs`, `windows.rs`, `linux.rs`; `packaging/windows/`, `packaging/linux/`; `crates/icon/`, `apps/editor/build.rs`
+**Модули:** `tools/release/src/` — `main.rs`, `archive.rs`, `licenses.rs`, `pages.rs`, `windows.rs`, `linux.rs`; `packaging/windows/`, `packaging/linux/`; `crates/icon/`, `apps/editor/build.rs`
 **Тесты:** `tools/release/tests/`, `crates/icon/tests/`; `cargo test -p release -p icon`; установка — `packaging/windows/check.ps1`, `packaging/linux/check.sh`
 
 ## Назначение
@@ -30,7 +30,11 @@
 
 Значок рисует `crates/icon` из одного `icon.svg`: окно, файл Windows, установщик и меню Linux.
 
-**Исходный код.** Программа выходит под GPL-3.0: вместе с ней нужно передать исходный код или ссылку на него. Пока репозиторий закрыт, выпуск годится только для себя.
+**Руководство в архиве** — `GUIDE.md` и `GUIDE.ru.md` из `docs/tutorial*.md`. Картинок и видео рядом с ними нет, поэтому `online` заменяет относительные ссылки адресами репозитория.
+
+**Исходный код.** Программа выходит под GPL-3.0: вместе с ней нужно передать исходный код или ссылку на него. Адрес репозитория — `workspace.package.repository` в `Cargo.toml`; его показывают руководство, установщик и список программ Windows.
+
+**Публикация.** Файлы из `dist` прикладываются к выпуску на GitHub с меткой `v<версия>`. Собирать их нужно из того же коммита, на котором стоит метка.
 
 ## Контракт
 - Готовые файлы — в папке `dist`. Версия — `workspace.package.version` в `Cargo.toml`.
@@ -51,5 +55,6 @@
 - Сценарии окна на выпущенной программе: `REAFORGE_PROGRAM=<путь к reaforge.exe> npm test`.
 
 ## История изменений
-- 2026-12-21 — установщик Windows, пакет `.deb`, общий значок. По решению пользователя главное — Windows и macOS, Linux дальше не развиваем.
+- 2026-12-27 — открытый репозиторий: руководство на двух языках, адрес проекта в установщике.
+- 2026-12-21 — установщик Windows, пакет `.deb`, общий значок. Главное — Windows и macOS, Linux дальше не развиваем.
 - 2026-12-21 — первая версия: архив для Windows.

@@ -5,7 +5,7 @@ use std::fs;
 use std::io::Read;
 use std::path::Path;
 
-use release::{File, archive, libraries, notices};
+use release::{File, archive, credits, libraries, notices, online};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -149,4 +149,30 @@ fn archive_keeps_everything_in_one_folder() {
         1,
         "временных файлов нет"
     );
+}
+
+#[test]
+fn guide_in_the_archive_links_to_the_repository() {
+    let text = "[![Видео](media/tutorial-en.png)](media/tutorial-en.mp4)\n\
+                ![Урок](media/start-en.gif) [Выпуск](release.md#top)\n\
+                [Сайт](https://example.com) [Выше](#start)";
+    let page = online(text, "https://git.example/reaforge", "docs");
+    assert_eq!(
+        page,
+        "[![Видео](https://git.example/reaforge/raw/main/docs/media/tutorial-en.png)]\
+         (https://git.example/reaforge/blob/main/docs/media/tutorial-en.mp4)\n\
+         ![Урок](https://git.example/reaforge/raw/main/docs/media/start-en.gif) \
+         [Выпуск](https://git.example/reaforge/blob/main/docs/release.md#top)\n\
+         [Сайт](https://example.com) [Выше](#start)"
+    );
+}
+
+#[test]
+fn credits_come_from_the_front_page() {
+    let page = "# ReaForge\n\n## License and credits\n\nЧужой код.\n";
+    assert_eq!(credits(page).unwrap(), "Чужой код.\n");
+    assert!(credits("# ReaForge\n").is_err());
+    let readme = concat!(env!("CARGO_MANIFEST_DIR"), "/../../README.md");
+    let own = fs::read_to_string(readme).unwrap();
+    assert!(credits(&own).unwrap().contains("FastTrackStudio"));
 }

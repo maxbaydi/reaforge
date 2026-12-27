@@ -41,7 +41,7 @@ $hadSettings = Test-Path $settings
 
 Test-Step 'установщик отработал' ((Invoke-Setup $setup.FullName) -eq 0)
 Test-Step 'программа, руководство и лицензии на месте' (
-  -not ('reaforge.exe', 'GUIDE.md', 'LICENSE.txt', 'LIBRARIES.txt' | Where-Object { -not (Test-Path (Join-Path $folder $_)) }))
+  -not ('reaforge.exe', 'GUIDE.md', 'GUIDE.ru.md', 'LICENSE.txt', 'LIBRARIES.txt' | Where-Object { -not (Test-Path (Join-Path $folder $_)) }))
 Test-Step 'версия в списке программ' ((Get-ItemProperty $key).DisplayVersion -eq $version)
 Test-Step 'ярлык в меню «Пуск»' (Test-Path $shortcut)
 

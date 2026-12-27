@@ -8,7 +8,9 @@ use std::path::Path;
 use std::process::{Command, ExitCode};
 use std::{env, fs};
 
-use release::{File, Outcome, Release, archive, installer, libraries, notices, package};
+use release::{
+    File, Outcome, Release, archive, credits, installer, libraries, notices, online, package,
+};
 use serde_json::Value;
 
 const PRODUCT: &str = "ReaForge";
@@ -16,7 +18,8 @@ const PRODUCT: &str = "ReaForge";
 const PACKAGE: &str = "editor";
 const PROGRAM: &str = "reaforge";
 const FOLDER: &str = "dist";
-const AUTHORS: &str = "## Лицензия и авторы";
+const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
+const DOCS: &str = "docs";
 
 fn main() -> ExitCode {
     match run() {
@@ -50,15 +53,21 @@ fn run() -> Outcome<()> {
     )?;
 
     let program = format!("{PROGRAM}{}", env::consts::EXE_SUFFIX);
+    let read = |path: &str| fs::read_to_string(root.join(path));
+    let guide = |page: &str| -> Outcome<String> {
+        let text = read(&format!("{DOCS}/{page}"))?;
+        Ok(online(&text, REPOSITORY, DOCS))
+    };
     let files = [
         File::program(&program, fs::read(target.join("release").join(&program))?),
-        File::text("GUIDE.md", &fs::read_to_string(root.join("docs/guide.md"))?),
-        File::text("LICENSE.txt", &fs::read_to_string(root.join("LICENSE"))?),
+        File::text("GUIDE.md", &guide("tutorial.md")?),
+        File::text("GUIDE.ru.md", &guide("tutorial.ru.md")?),
+        File::text("LICENSE.txt", &read("LICENSE")?),
         File::text(
             "LIBRARIES.txt",
             &format!(
                 "{}\n{}",
-                authors(root)?,
+                credits(&read("README.md")?)?,
                 notices(&libraries(&metadata, PACKAGE)?)
             ),
         ),
@@ -75,6 +84,7 @@ fn run() -> Outcome<()> {
     let release = Release {
         name: &name,
         version,
+        repository: REPOSITORY,
         processor,
         root,
         target,
@@ -94,15 +104,6 @@ fn folder<'a>(metadata: &'a Value, name: &str) -> Outcome<&'a Path> {
     Ok(Path::new(
         path.ok_or_else(|| format!("cargo не назвал {name}"))?,
     ))
-}
-
-/// Чей код вошёл в саму программу: раздел из README.
-fn authors(root: &Path) -> Outcome<String> {
-    let text = fs::read_to_string(root.join("README.md"))?;
-    let (_, authors) = text
-        .split_once(AUTHORS)
-        .ok_or("в README нет раздела об авторах")?;
-    Ok(authors.trim_start().to_owned())
 }
 
 /// Система, для которой собирается программа, — та же, где идёт сборка.
