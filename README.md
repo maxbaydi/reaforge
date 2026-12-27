@@ -9,7 +9,7 @@ icon, place. No WALTER code, no `rtconfig.txt`, no image editor.
 
 ## Watch: your own theme in two minutes
 
-[![Video: your own REAPER theme in two minutes](docs/media/tutorial-en.png)](docs/media/tutorial-en.mp4)
+[![Video: your own REAPER theme in two minutes](docs/media/tutorial-en.png)](https://cdn.jsdelivr.net/gh/maxbaydi/reaforge@main/docs/media/tutorial-en.mp4)
 
 The same lesson with an animation for every step: **[docs/tutorial.md](docs/tutorial.md)**.
 

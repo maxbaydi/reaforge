@@ -6,7 +6,7 @@ Nine short steps, about two minutes on the video. Every step builds on the previ
 theme is running in REAPER. Nothing can break: **Ctrl+Z** undoes any change, and your REAPER stays as it is until
 you press *Apply in REAPER*.
 
-[![Video: your own REAPER theme in two minutes](media/tutorial-en.png)](media/tutorial-en.mp4)
+[![Video: your own REAPER theme in two minutes](media/tutorial-en.png)](https://cdn.jsdelivr.net/gh/maxbaydi/reaforge@main/docs/media/tutorial-en.mp4)
 
 [Start](#1-start-a-theme) · [Colors](#2-set-the-colors) · [Buttons](#3-change-the-buttons) ·
 [Right-click](#4-right-click) · [Move](#5-move-and-resize) · [Clips](#6-shape-the-clips) ·

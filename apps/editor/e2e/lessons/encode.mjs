@@ -10,7 +10,7 @@ const GROUND = "0x15171a";
 /** Анимация для страницы: вдвое меньше видео и вдвое реже. */
 const GIF = { width: 960, fps: 12.5, colors: 96 };
 /** Качество готового видео: чем меньше, тем лучше и тяжелее. */
-const FILM_QUALITY = 23;
+const FILM_QUALITY = 27;
 /** Промежуточная запись почти без потерь: её ещё сжимать. */
 const DRAFT_QUALITY = 10;
 
@@ -99,7 +99,7 @@ export async function poster(source, at, target) {
 export async function montage(sources, target) {
   const list = join(dirname(sources[0]), "list.txt");
   writeFileSync(list, sources.map((source) => `file '${basename(source)}'`).join("\n"));
-  const quality = ["-preset", "slow", "-crf", `${FILM_QUALITY}`, "-pix_fmt", "yuv420p", "-movflags", "+faststart"];
+  const quality = ["-preset", "veryslow", "-tune", "animation", "-crf", `${FILM_QUALITY}`, "-pix_fmt", "yuv420p", "-movflags", "+faststart"];
   await run(["-f", "concat", "-safe", "0", "-i", list, "-c:v", "libx264", ...quality, target]).done;
   rmSync(list);
 }

@@ -19,8 +19,12 @@ const media = (name) => join(root, "docs/media", name);
 const CYRILLIC = /[а-яё]/i;
 /** GitHub показывает картинки страницы сразу все: тяжёлая задержит остальные. */
 const HEAVIEST_GIF = 6_000_000;
-/** Больше GitHub в окне просмотра не проиграет. */
-const HEAVIEST_FILM = 10_000_000;
+/** Видео открывают и с телефона. */
+const HEAVIEST_FILM = 6_000_000;
+/** GitHub отдаёт видео только на скачивание, а jsDelivr — чтобы смотреть. */
+const PLAYER = "https://cdn.jsdelivr.net/gh/maxbaydi/reaforge@main/";
+/** Репозиторий тяжелее 50 МБ jsDelivr не раздаёт: запас — на новые уроки. */
+const HEAVIEST_REPOSITORY = 48_000_000;
 
 describe("сценарий уроков", () => {
   test("у каждого урока своё имя и название на обоих языках", () => {
@@ -171,6 +175,17 @@ describe("страницы для пользователей", () => {
         assert.ok(read(page).includes(`media/${name}-${code}.gif`), `${page}: нет урока ${name}`);
       }
     }
+  });
+
+  test("видео открывается для просмотра", () => {
+    for (const page of pages) {
+      const film = `docs/media/tutorial-${page.endsWith(".ru.md") ? "ru" : "en"}.mp4`;
+      assert.ok(read(page).includes(`](${PLAYER}${film})`), page);
+      assert.ok(existsSync(join(root, film)));
+    }
+    const files = spawnSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" }).stdout.split("\0").filter(Boolean);
+    const size = files.reduce((sum, file) => sum + (existsSync(join(root, file)) ? statSync(join(root, file)).size : 0), 0);
+    assert.ok(size < HEAVIEST_REPOSITORY, `репозиторий: ${size}`);
   });
 
   test("ссылки ведут на существующие файлы", () => {

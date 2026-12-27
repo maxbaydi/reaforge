@@ -9,7 +9,7 @@
 
 ## Видео: своя тема за две минуты
 
-[![Видео: своя тема REAPER за две минуты](docs/media/tutorial-ru.png)](docs/media/tutorial-ru.mp4)
+[![Видео: своя тема REAPER за две минуты](docs/media/tutorial-ru.png)](https://cdn.jsdelivr.net/gh/maxbaydi/reaforge@main/docs/media/tutorial-ru.mp4)
 
 Тот же урок с анимацией к каждому шагу: **[docs/tutorial.ru.md](docs/tutorial.ru.md)**.
 
