@@ -265,9 +265,12 @@ pub(crate) const MIXER_METER: &[Image] = &[
     image("clip-vertical", "meter_clip_v"),
 ];
 
+/// Рисунок поверх индикатора мастера в микшере. Он закрывает и строку RMS.
+pub const MASTER_OVERLAY: &str = "meter_ol_mcp_master";
+
 pub(crate) const MASTER_MIXER_METER: &[Image] = &[
     image("background", "meter_bg_mcp_master"),
-    image("overlay", "meter_ol_mcp_master"),
+    image("overlay", MASTER_OVERLAY),
     image("strip", "meter_strip_h"),
     image("strip-vertical", "meter_strip_v"),
     image("clip", "meter_clip_h"),

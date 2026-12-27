@@ -1,6 +1,6 @@
 //! Названия панелей, элементов, свойств и состояний на языке пользователя.
 
-use catalog::{CUSTOM_PREFIX, Flag, Panel, Property};
+use catalog::{CUSTOM_PREFIX, Flag, Panel, Property, View};
 use editing::New;
 use project::{Condition, Design, Flow, Project};
 
@@ -59,6 +59,7 @@ pub fn item_in(language: Language, design: &Design, panel: Panel, id: &str) -> S
         let kind = match custom {
             custom if !custom.action.is_empty() => t("Кнопка", "Button"),
             custom if !custom.text.is_empty() => return format!("«{}»", custom.text),
+            custom if custom.picture => t("Рисунок", "Picture"),
             _ => t("Подложка", "Backdrop"),
         };
         return format!("{kind} {name}");
@@ -86,6 +87,7 @@ pub fn new(panel: Panel, new: New) -> &'static str {
         New::Text => t("Надпись", "Label"),
         New::Button => t("Кнопка с действием", "Action button"),
         New::Fill => t("Подложка", "Backdrop"),
+        New::Picture => t("Рисунок", "Picture"),
     }
 }
 
@@ -223,6 +225,8 @@ pub fn property(property: Property) -> &'static str {
         P::InputText => t("Текст входа", "Input text"),
         P::InputBox => t("Поле входа", "Input box"),
         P::InputBorder => t("Рамка входа", "Input border"),
+        P::Marks => t("Цифры рядом", "Numbers beside"),
+        P::MarksWidth => t("Место под цифры", "Room for numbers"),
     }
 }
 
@@ -243,5 +247,57 @@ pub fn condition(project: &Project, condition: &Condition) -> String {
             let title = known.map_or(id.as_str(), |known| known.title.as_str());
             format!("{title} {} {value}", operator.sign())
         }
+    }
+}
+
+/// Настройка вида самого REAPER.
+pub fn view(view: View) -> &'static str {
+    match view {
+        View::ClipName => t("Название клипа", "Clip name"),
+        View::ClipButtons => t("Кнопки на клипе", "Clip buttons"),
+        // «Волна» в том же меню — её цвет.
+        View::Peaks => t("Вид волны", "Waveform shape"),
+        View::GridOrder => t("Сетка и клипы", "Grid and clips"),
+        View::GridLines => t("Линии сетки", "Grid lines"),
+        View::TracksSide => t("Панель треков", "Track panel"),
+        View::MixerMaster => t("Мастер в микшере", "Master in mixer"),
+        View::MixerEffects => t("Эффекты в полосе", "Effects in the strip"),
+        View::MixerSends => t("Посылы в полосе", "Sends in the strip"),
+        View::GridStyle => t("Вид линий сетки", "Grid line style"),
+        View::GridDensity => t("Густота сетки", "Grid density"),
+        View::TransportPlace => t("Место транспорта", "Transport place"),
+        View::RulerUnit => t("Единицы линейки", "Ruler units"),
+        View::RulerSecond => t("Вторая шкала линейки", "Second ruler scale"),
+    }
+}
+
+/// Значение настройки вида REAPER по его имени в справочнике.
+pub fn view_choice(view: View, id: &'static str) -> &'static str {
+    match (view, id) {
+        (View::ClipName, "above") => t("Над клипом", "Above the clip"),
+        (View::ClipName, "inside") => t("Внутри", "Inside"),
+        (View::ClipName, "hidden") => t("Скрыто", "Hidden"),
+        (View::Peaks, "normal") => t("Обычная", "Normal"),
+        (View::Peaks, "rectified") => t("Выпрямленная", "Rectified"),
+        (View::GridOrder, "over") => t("Поверх клипов", "Over clips"),
+        (View::GridOrder, "under") => t("Под клипами", "Under clips"),
+        (View::GridStyle, "dotted") => t("Пунктир", "Dotted"),
+        (View::GridStyle, "solid") => t("Сплошные", "Solid"),
+        (View::GridDensity, "fixed") => t("Постоянная", "Fixed"),
+        (View::GridDensity, "adaptive") => t("По масштабу", "Follows the zoom"),
+        (View::TransportPlace, "below") => t("Под клипами", "Below the clips"),
+        (View::TransportPlace, "above-ruler") => t("Над линейкой", "Above the ruler"),
+        (View::TransportPlace, "bottom") => t("Внизу окна", "Bottom of the window"),
+        (View::TransportPlace, "top") => t("Вверху окна", "Top of the window"),
+        (View::RulerUnit, "bars") => t("Такты и доли", "Bars and beats"),
+        (View::RulerUnit, "bars-minimal") => t("Только такты", "Bars only"),
+        (_, "time") => t("Время", "Time"),
+        (_, "none") => t("Нет", "None"),
+        (_, "shown") => t("Показать", "Show"),
+        (_, "hidden") => t("Скрыть", "Hide"),
+        (_, "left") => t("Слева", "Left"),
+        (_, "right") => t("Справа", "Right"),
+        // У значения, которого нет в этом списке, названием остаётся имя.
+        _ => id,
     }
 }

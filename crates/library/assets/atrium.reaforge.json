@@ -65,7 +65,11 @@
           "stroke": 1.5,
           "hover": 0.12,
           "press": 0.2,
-          "lit-face": true
+          "lit-face": true,
+          "flat-left": false,
+          "flat-right": false,
+          "flat-top": false,
+          "flat-bottom": false
         }
       },
       {
@@ -83,7 +87,11 @@
           "stroke": 1.6,
           "hover": 0.12,
           "press": 0.2,
-          "lit-face": true
+          "lit-face": true,
+          "flat-left": false,
+          "flat-right": false,
+          "flat-top": false,
+          "flat-bottom": false
         }
       },
       {
@@ -101,7 +109,11 @@
           "stroke": 1.6,
           "hover": 0.12,
           "press": 0.2,
-          "lit-face": true
+          "lit-face": true,
+          "flat-left": false,
+          "flat-right": false,
+          "flat-top": false,
+          "flat-bottom": false
         }
       },
       {
@@ -119,7 +131,11 @@
           "stroke": 1.6,
           "hover": 0.12,
           "press": 0.2,
-          "lit-face": false
+          "lit-face": false,
+          "flat-left": false,
+          "flat-right": false,
+          "flat-top": false,
+          "flat-bottom": false
         }
       },
       {
@@ -134,7 +150,10 @@
           "border": "line",
           "mark": "line",
           "relief": 0.55,
-          "shadow": 2.4
+          "shadow": 2.4,
+          "filled": false,
+          "fill": "accent",
+          "fill-width": 0.0
         }
       },
       {
@@ -161,7 +180,12 @@
           "smooth": true,
           "background": "field",
           "unlit": 0.1,
-          "armed": "record"
+          "armed": "record",
+          "segment": 0.0,
+          "segment-gap": 1.0,
+          "ticks": false,
+          "tick": "text-quiet",
+          "relief": 0.0
         }
       },
       {
@@ -212,7 +236,10 @@
           "border": "line",
           "mark": "line",
           "relief": 0.4,
-          "shadow": 2.0
+          "shadow": 2.0,
+          "filled": false,
+          "fill": "accent",
+          "fill-width": 0.0
         }
       }
     ],

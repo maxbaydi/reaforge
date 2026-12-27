@@ -9,6 +9,7 @@ use project::{
 };
 
 use crate::text::{SLOTS, guarded, guards, list, number};
+use crate::{cover, extra, marks};
 
 /// Свойства атрибута и их места в списке координат.
 pub(crate) type Table = Vec<(Property, usize)>;
@@ -32,10 +33,13 @@ pub(crate) fn source(
     layout: Option<&str>,
     scale: Scale,
 ) -> String {
+    let extended = extra::extended(project, panel, design);
     let mut writer = Writer {
         palette: &project.palette,
         art: &project.art,
-        design,
+        design: &extended.design,
+        covers: &extended.covers,
+        marks: &extended.marks,
         panel,
         layout,
         scale,
@@ -49,6 +53,10 @@ pub(crate) struct Writer<'a> {
     palette: &'a Palette,
     art: &'a Art,
     pub design: &'a Design,
+    /// Накладки фейдеров с заливкой и фейдер каждой.
+    covers: &'a BTreeMap<String, cover::Cover>,
+    /// Цифры шкалы рядом с индикаторами.
+    marks: &'a BTreeMap<String, marks::Place>,
     panel: Panel,
     layout: Option<&'a str>,
     scale: Scale,
@@ -83,9 +91,36 @@ impl Writer<'_> {
         }
         for element in &design.elements {
             let placed = catalog::kind(self.panel, &element.id).is_some_and(Kind::is_placed);
-            if placed && !grouped.contains(&element.id.as_str()) {
+            let is_added =
+                self.covers.contains_key(&element.id) || self.marks.contains_key(&element.id);
+            if placed && !is_added && !grouped.contains(&element.id.as_str()) {
                 let name = self.name(&element.id);
                 self.place(&name, &element.style);
+                self.hide(&name, &element.style);
+            }
+        }
+        // Накладке нужно место фейдера: она идёт после всех остальных.
+        for element in &design.elements {
+            if let Some(cover) = self.covers.get(&element.id) {
+                let (name, fader) = (self.name(&element.id), self.name(&cover.fader));
+                self.set(&name, cover::area(self.panel, &fader, cover.zone));
+                self.hide(&name, &element.style);
+            }
+        }
+        // Цифре шкалы нужно место индикатора.
+        let factor = self.scale.factor();
+        let mut measured = "";
+        for element in &design.elements {
+            if let Some(place) = self.marks.get(&element.id) {
+                let (name, meter) = (self.name(&element.id), self.name(&place.meter));
+                if measured != place.meter {
+                    measured = &place.meter;
+                    for step in place.height(&self.name("size"), &meter) {
+                        self.set(marks::HEIGHT_VARIABLE, step);
+                    }
+                }
+                self.set(&name, place.area(&meter, factor));
+                self.set(&name, format!("{} [0] .", place.is_low(factor)));
                 self.hide(&name, &element.style);
             }
         }
@@ -285,6 +320,11 @@ impl Writer<'_> {
                 _ => value,
             })],
             Value::Paint(paint) => match (paint, self.palette.rgba(paint)) {
+                // Нулевую непрозрачность REAPER понимает как «не задана» и красит
+                // сплошным. Невидимый цвет для него — только четыре нуля.
+                (Paint::Track { alpha: 0 }, _) | (_, Some([_, _, _, 0])) => {
+                    vec![number(0.0); 4]
+                }
                 (Paint::Track { alpha }, _) => vec![
                     "trackcolor_r".to_owned(),
                     "trackcolor_g".to_owned(),

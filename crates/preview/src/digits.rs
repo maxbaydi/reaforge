@@ -3,7 +3,9 @@
 //! Места, шаг и пороги сняты со снимков REAPER 7.84. Размер букв от масштаба
 //! экрана не зависит, поэтому на 150 % цифры есть и там, где на 100 % их нет.
 
-use catalog::Kind;
+use catalog::{Kind, METER_RANGE, METER_TOP, level_share};
+
+pub(crate) use catalog::METER_RMS_ROW as RMS_ROW;
 use walter::Area;
 
 use crate::Rgba;
@@ -14,10 +16,7 @@ const MIN_WIDTH: f32 = 13.0;
 const TOP: Rgba = [255, 255, 255, 255];
 const BOTTOM: Rgba = [100, 100, 100, 255];
 
-/// Сколько децибел помещается на шкале.
-const RANGE: f32 = 68.0;
-/// Верх шкалы пиков и верх шкалы RMS, дБ.
-const PEAK_TOP: f32 = 6.0;
+/// Верх шкалы RMS, дБ. Шкала пиков начинается с верха самого индикатора.
 const RMS_TOP: f32 = 20.0;
 const PEAKS: [i32; 5] = [-6, -18, -30, -42, -54];
 const LEVELS: [i32; 10] = [12, 6, 0, -6, -12, -18, -24, -30, -36, -42];
@@ -28,8 +27,6 @@ const READOUT: f32 = 14.0;
 const HALF: f32 = 4.0;
 /// Ближе друг к другу цифры не ставятся.
 const STEP: f32 = 9.0;
-/// Строка RMS под шкалой мастера.
-pub(crate) const RMS_ROW: f32 = 12.0;
 
 /// Цвет цифр сверху и снизу. `None` — их не видно.
 pub(crate) fn inks(kind: Kind, area: Area, own: [Option<Rgba>; 2]) -> Option<[Rgba; 2]> {
@@ -79,7 +76,7 @@ pub(crate) fn marks(is_master: bool, height: f32) -> Vec<Mark> {
         let mut last = f32::MIN;
         let mut marks = Vec::new();
         for level in levels {
-            let share = (top - *level as f32) / RANGE;
+            let share = level_share(*level as f32) + (top - METER_TOP) / METER_RANGE;
             let middle = share * height;
             if middle < READOUT || middle > height - HALF || middle - last < STEP {
                 continue;
@@ -99,7 +96,7 @@ pub(crate) fn marks(is_master: bool, height: f32) -> Vec<Mark> {
         }
         marks
     };
-    let mut marks = place(Column::Middle, PEAK_TOP, &PEAKS);
+    let mut marks = place(Column::Middle, METER_TOP, &PEAKS);
     if is_master {
         marks.extend(place(Column::Left, RMS_TOP, &LEVELS));
         marks.extend(place(Column::Right, RMS_TOP, &LEVELS));

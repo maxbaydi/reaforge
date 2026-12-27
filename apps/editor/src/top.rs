@@ -1,16 +1,21 @@
 //! Верхняя строка: файл, отмена, имя темы и применение в REAPER.
 
-use std::path::PathBuf;
-
 use dioxus::prelude::*;
 
-use crate::apply::{self, Applied, ApplyError};
+use crate::apply::{self, ApplyError, Before};
 use crate::editor::{Notice, editor};
 use crate::files;
 use crate::icon::{self, IconButton};
 use crate::input::Input;
 use crate::messages;
 use crate::text::{LANGUAGE, Language, t};
+
+/// Руководство на страницах проекта.
+const GUIDE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/docs/tutorial.md");
+const RUSSIAN_GUIDE: &str = concat!(
+    env!("CARGO_PKG_REPOSITORY"),
+    "/blob/main/docs/tutorial.ru.md"
+);
 
 #[component]
 pub fn Top(ready: bool) -> Element {
@@ -58,6 +63,14 @@ pub fn Top(ready: bool) -> Element {
                 onchange: move |_| editor.finish(),
             }
             ApplyBar { ready }
+            // Ссылку открывает браузер системы: окно программы остаётся на месте.
+            a {
+                class: "help",
+                href: t(RUSSIAN_GUIDE, GUIDE),
+                title: t("Руководство с видео", "Guide with videos"),
+                "aria-label": t("Руководство с видео", "Guide with videos"),
+                "?"
+            }
             button {
                 class: "language",
                 title: LANGUAGE().choose("Switch to English", "Переключить на русский"),
@@ -74,7 +87,7 @@ fn ApplyBar(ready: bool) -> Element {
     let editor = editor();
     let mut notice = editor.notice;
     let mut working = use_signal(|| false);
-    let mut previous: Signal<Option<PathBuf>> = use_signal(|| None);
+    let mut before = use_signal(Before::default);
     let mut start = move |message: &str| {
         working.set(true);
         notice.set(Some(Notice::Info(message.into())));
@@ -95,11 +108,17 @@ fn ApplyBar(ready: bool) -> Element {
             let project = project.clone();
             move || apply::apply(&project)
         });
-        let result = result.await.map(|Applied { previous: before }| {
-            if before.is_some() {
-                previous.set(before);
+        let result = result.await.map(|applied| {
+            let has_new_view = !applied.view.is_empty();
+            before.write().remember(applied);
+            if has_new_view {
+                t(
+                    "Тема включена в REAPER, его настройки вида изменены",
+                    "The theme is on in REAPER, its view settings are changed",
+                )
+            } else {
+                t("Тема включена в REAPER", "The theme is on in REAPER")
             }
-            t("Тема включена в REAPER", "The theme is on in REAPER")
         });
         finish(result.map_err(|error| error.text(&project)));
     };
@@ -118,14 +137,19 @@ fn ApplyBar(ready: bool) -> Element {
         finish(result.map_err(|error| error.text(&project)));
     };
     let restore = move |_| async move {
-        let Some(theme) = previous() else { return };
+        let known = before();
         start(sending);
-        let result = in_background(move || apply::restore(&theme)).await;
+        let result = in_background(move || apply::restore(&known)).await;
         if result.is_ok() {
-            previous.set(None);
+            before.set(Before::default());
         }
         let project = editor.document.peek().project().clone();
-        let result = result.map(|()| t("Прежняя тема возвращена", "The previous theme is back"));
+        let result = result.map(|()| {
+            t(
+                "REAPER возвращён к прежнему виду",
+                "REAPER is back to its previous look",
+            )
+        });
         finish(result.map_err(|error| error.text(&project)));
     };
 
@@ -140,10 +164,17 @@ fn ApplyBar(ready: bool) -> Element {
                     output { class: "failed", role: "alert", title: "{message}", "{message}" }
                 },
             }
-            if let Some(name) = previous().as_deref().and_then(|theme| theme.file_stem()) {
+            if !before.read().is_empty() {
                 button { disabled: working(), onclick: restore,
-                    {t("Вернуть", "Restore")}
-                    " «{name.display()}»"
+                    match before.read().theme.as_deref().and_then(|theme| theme.file_stem()) {
+                        Some(name) => rsx! {
+                            {t("Вернуть", "Restore")}
+                            " «{name.display()}»"
+                        },
+                        None => rsx! {
+                            {t("Вернуть настройки REAPER", "Restore REAPER settings")}
+                        },
+                    }
                 }
             }
             button {

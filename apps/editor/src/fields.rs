@@ -185,13 +185,16 @@ pub fn SelectField(
     #[props(default)] source: Source,
     onchange: EventHandler<usize>,
 ) -> Element {
+    let count = options.len();
     rsx! {
         label { class: source.class(),
             span { "{name}" }
             select {
                 "aria-label": "{name}",
                 onchange: move |event| {
-                    if let Ok(index) = event.parsed::<usize>() {
+                    // Событие могло опоздать и прийти от поля, которого уже нет:
+                    // номера за пределами списка не бывает у своего.
+                    if let Ok(index) = event.parsed::<usize>() && index < count {
                         onchange.call(index);
                     }
                 },

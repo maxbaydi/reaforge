@@ -9,6 +9,10 @@ const ATRIUM: &str = include_str!("../assets/atrium.reaforge.json");
 /// нарисованы для неё и лежат в `apps/editor/e2e/studio/`.
 const STUDIO: &str = include_str!("../assets/studio.reaforge.json");
 
+/// Собрана из «Студии» по `apps/editor/e2e/cube.mjs`: другая раскладка, буквы на
+/// кнопках, свои цвета.
+const CUBE: &str = include_str!("../assets/cube.reaforge.json");
+
 /// «Атриум»: в нём нет ни одного рисунка из файла.
 pub fn showcase() -> Project {
     Project::from_json(ATRIUM).expect("показательная тема проверена тестами")
@@ -17,4 +21,9 @@ pub fn showcase() -> Project {
 /// «Студия»: плоская тема со своими иконками.
 pub fn studio() -> Project {
     Project::from_json(STUDIO).expect("тема «Студия» проверена тестами")
+}
+
+/// «Куб»: плоская серая тема с буквами на кнопках.
+pub fn cube() -> Project {
+    Project::from_json(CUBE).expect("тема «Куб» проверена тестами")
 }

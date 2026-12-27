@@ -1,7 +1,7 @@
 //! Добавление и удаление элементов.
 
 use catalog::{CUSTOM_PREFIX, Kind, Panel, Property};
-use project::{Custom, Design, Element, Paint, Props, Role, Style, Value};
+use project::{Custom, Design, Element, Paint, Project, Props, Role, Style, Value};
 
 use crate::groups::leave;
 
@@ -16,12 +16,16 @@ pub enum New {
     Button,
     /// Цветная подложка.
     Fill,
+    /// Рисунок: украшение, текстура, пластина.
+    Picture,
 }
 
 /// Действие новой кнопки — «Показать список действий». Без действия элемент был
 /// бы надписью.
 const FIRST_ACTION: &str = "40605";
 const FIRST_TEXT: &str = "Text";
+/// Сторона нового рисунка.
+const PICTURE_SIDE: f32 = 40.0;
 
 /// Элементы REAPER, которых на панели ещё нет.
 pub fn available(design: &Design, panel: Panel) -> impl Iterator<Item = &'static catalog::Element> {
@@ -59,6 +63,17 @@ pub fn add(design: &mut Design, panel: Panel, new: New, at: Option<(f32, f32)>) 
             ("button", Some(custom), size_props(20.0, 20.0))
         }
         New::Fill => ("fill", Some(Custom::default()), fill_props(whole)),
+        New::Picture => {
+            let custom = Custom {
+                picture: true,
+                ..Custom::default()
+            };
+            (
+                "picture",
+                Some(custom),
+                size_props(PICTURE_SIDE, PICTURE_SIDE),
+            )
+        }
     };
     if new != New::Fill {
         let (x, y) = at.unwrap_or((whole.0 / 2.0, whole.1 / 2.0));
@@ -117,6 +132,16 @@ pub fn duplicate(design: &mut Design, id: &str) -> Option<String> {
     let id = copy.id.clone();
     design.elements.insert(at, copy);
     Some(id)
+}
+
+/// То же вместе с оформлением картинки: копия выглядит так же, как образец.
+pub fn copy(project: &mut Project, panel: Panel, id: &str) -> Option<String> {
+    let copy = duplicate(project.panels.get_mut(&panel)?, id)?;
+    let images = &mut project.art.images;
+    if let Some(picture) = images.get(&catalog::custom_image(panel, id)).cloned() {
+        images.insert(catalog::custom_image(panel, &copy), picture);
+    }
+    Some(copy)
 }
 
 /// Удаляет элементы, а группы — вместе с содержимым.

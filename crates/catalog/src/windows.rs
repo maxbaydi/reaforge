@@ -1,14 +1,20 @@
-//! Картинки вне панелей: тулбары, кнопки на клипах, проводник и таблицы.
+//! Картинки вне панелей: тулбары, кнопки на клипах, проводник, таблицы и те, без
+//! которых REAPER обходится.
 //!
 //! Мест и свойств у них нет — REAPER ставит их сам, тема решает только, как они
 //! выглядят. Имена — из списка картинок REAPER и его стандартной темы.
 
 use serde::{Deserialize, Serialize};
 
+use crate::extras::extras;
+use crate::format::Format;
+
 /// Часть REAPER, которой принадлежит картинка.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Window {
+    /// Фоны, вкладки и полосы прокрутки отдельных окон.
+    Grounds,
     /// Главный тулбар и тулбар MIDI.
     Toolbar,
     /// Кнопки на клипах.
@@ -17,21 +23,82 @@ pub enum Window {
     Controls,
     /// Менеджер треков и другие таблицы.
     Tables,
+    /// Окно маршрутов и плеер обозревателя файлов.
+    Routing,
+    /// Клавиши редактора MIDI.
+    Keys,
+    /// Метки на клипах и индикаторах.
+    Marks,
+    /// Кнопки, которые видны не всегда.
+    Rare,
+    /// Поле «Сведения о треке».
+    Info,
 }
 
 impl Window {
-    pub const ALL: [Self; 4] = [Self::Toolbar, Self::Items, Self::Controls, Self::Tables];
+    pub const ALL: [Self; 10] = [
+        Self::Toolbar,
+        Self::Items,
+        Self::Controls,
+        Self::Tables,
+        Self::Routing,
+        Self::Grounds,
+        Self::Keys,
+        Self::Marks,
+        Self::Rare,
+        Self::Info,
+    ];
+
+    /// Есть ли среди его картинок кнопки: им можно дать общий вид.
+    pub fn has_buttons(self) -> bool {
+        let mut own = window_images().filter(|image| image.window == self);
+        own.any(|image| image.format == Format::Button)
+    }
 }
 
-/// Кнопка из трёх кадров.
+/// Картинка вне панелей.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowImage {
     pub window: Window,
     /// Имя файла без расширения.
     pub name: &'static str,
+    pub format: Format,
     /// Размер одного кадра при 100 %.
     pub width: f32,
     pub height: f32,
+    /// Без этой картинки REAPER обходится, поэтому в тему она попадает, только
+    /// когда её поменяли.
+    pub is_extra: bool,
+    /// Картинка, которую REAPER берёт, пока этой нет.
+    pub base: Option<&'static str>,
+}
+
+impl WindowImage {
+    /// Кнопка из трёх кадров.
+    const fn button(window: Window, name: &'static str, width: f32, height: f32) -> Self {
+        Self {
+            window,
+            name,
+            format: Format::Button,
+            width,
+            height,
+            is_extra: false,
+            base: None,
+        }
+    }
+
+    /// Ставит ли её REAPER в своём размере, ничего не растягивая.
+    pub fn is_fixed(&self) -> bool {
+        matches!(self.window, Window::Marks | Window::Info)
+    }
+
+    /// Состояние картинки фона: у выделенной цвет другой.
+    pub fn state(&self) -> &'static str {
+        match self.name.ends_with("_sel") {
+            true => "selected",
+            false => "normal",
+        }
+    }
 }
 
 /// Отступ трека внутри папки: начало, середина и конец. Без этих картинок REAPER
@@ -175,22 +242,21 @@ const TABLES: Names = &[
 
 pub fn window_images() -> impl Iterator<Item = WindowImage> {
     let square = |window, names: Names, side: f32| {
-        names.iter().map(move |name| WindowImage {
-            window,
-            name,
-            width: side,
-            height: side,
-        })
+        let names = names.iter();
+        names.map(move |name| WindowImage::button(window, name, side, side))
     };
-    let lanes = LANES.iter().map(|&(name, width, height)| WindowImage {
-        window: Window::Controls,
-        name,
-        width,
-        height,
-    });
+    let lanes = LANES.iter();
+    let lanes = lanes
+        .map(|&(name, width, height)| WindowImage::button(Window::Controls, name, width, height));
     square(Window::Toolbar, TOOLBAR, 30.0)
         .chain(square(Window::Items, ITEMS, 14.0))
         .chain(square(Window::Controls, CONTROLS, 20.0))
         .chain(lanes)
         .chain(square(Window::Tables, TABLES, 16.0))
+        .chain(extras())
+}
+
+/// Картинка с этим именем, если она живёт вне панелей.
+pub fn window_image(name: &str) -> Option<WindowImage> {
+    window_images().find(|image| image.name == name)
 }

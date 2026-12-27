@@ -2,17 +2,21 @@
 //! элементом.
 
 use art::Slot;
+use catalog::window_image;
 use dioxus::prelude::*;
 use project::{Flow, Picture};
 
 use crate::canvas::point;
 use crate::colors::reset_key;
+use crate::crop::{self, Part};
 use crate::drag::Point;
 use crate::editor::{Editor, Tab, editor};
 use crate::files;
 use crate::quick::{Quick, clip_image};
+use crate::reaper::{self, ViewItems};
 use crate::signs;
 use crate::stage::Page;
+use crate::subject::Subject;
 use crate::swap::Goal;
 use crate::text::t;
 
@@ -99,14 +103,18 @@ impl Editor {
         own.cloned().collect()
     }
 
+    /// Есть ли у картинок свой знак или рисунок. Картинку, без которой REAPER
+    /// обходится, тема поменяла уже тем, что задала.
+    fn is_changed(&self, images: &[String]) -> bool {
+        let pictures = self.pictures(images);
+        let is_extra = |image: &String| window_image(image).is_some_and(|known| known.is_extra);
+        let is_drawn = |picture: &Picture| picture.glyph.is_some() || picture.file.is_some();
+        pictures.iter().any(is_drawn) || !pictures.is_empty() && images.iter().all(is_extra)
+    }
+
     /// Возвращает картинкам обычный знак и вид.
-    fn restore(self, images: &[String]) {
-        self.change(|project| {
-            editing::change_pictures(project, images, |picture| {
-                picture.glyph = None;
-                picture.file = None;
-            });
-        });
+    pub fn restore(self, images: &[String]) {
+        self.change(|project| editing::restore_pictures(project, images));
     }
 }
 
@@ -146,6 +154,7 @@ pub fn ContextMenu() -> Element {
                 match (page, shown, goal) {
                     (Page::Colors, ..) => rsx! {
                         ColorItems {}
+                        ViewItems { views: editor.search.read().key.map_or(&[][..], reaper::of_key) }
                     },
                     (_, Some(shown), Some(goal)) => rsx! {
                         ButtonItems { goal, shown }
@@ -156,6 +165,7 @@ pub fn ContextMenu() -> Element {
                 }
                 if has_selection {
                     ElementItems {}
+                    ViewItems { views: reaper::of_panel(editor.stage.read().panel) }
                 }
             }
         }
@@ -198,10 +208,25 @@ fn Choice(
 fn ButtonItems(goal: Goal, shown: String) -> Element {
     let mut editor = editor();
     let images = editor.sign_images(&goal);
-    let pictures = editor.pictures(&images);
-    let is_changed = |picture: &Picture| picture.glyph.is_some() || picture.file.is_some();
-    let has_own = pictures.iter().any(is_changed);
+    let has_own = editor.is_changed(&images);
     let own = images.clone();
+    // Из чужой темы берут кнопку во всех её состояниях сразу.
+    let states = images.clone();
+    // С эталона — по одному состоянию; первым ждёт то, что сейчас на виду.
+    let parts = match &goal {
+        Goal::Element(_, id) => {
+            let slots = editor.slots.read();
+            crop::parts(slots.iter().filter(|slot| slot.element == *id))
+        }
+        Goal::Button(_) => vec![Part {
+            name: String::new(),
+            images: vec![shown.clone()],
+        }],
+    };
+    let at_shown = parts.iter().position(|part| part.images.contains(&shown));
+    let title = Subject::new(&editor).title;
+    let can_crop = editor.can_crop() && !parts.is_empty();
+    let whole = shown.clone();
     rsx! {
         Choice {
             name: t("Заменить иконку…", "Replace the icon…"),
@@ -217,7 +242,19 @@ fn ButtonItems(goal: Goal, shown: String) -> Element {
         }
         Choice {
             name: t("Заменить кнопку рисунком…", "Replace the whole button…"),
-            onclick: move |()| editor.ask_drawing(vec![shown.clone()]),
+            onclick: move |()| editor.ask_drawing(vec![whole.clone()]),
+        }
+        Choice {
+            name: t("Взять из темы REAPER…", "Take from a REAPER theme…"),
+            onclick: move |()| editor.ask_donor(states.clone()),
+        }
+        if can_crop {
+            Choice {
+                name: t("Взять с эталона…", "Take from the reference…"),
+                onclick: move |()| {
+                    editor.ask_crop(title.clone(), parts.clone(), at_shown.unwrap_or_default())
+                },
+            }
         }
         if has_own {
             Choice {
@@ -228,17 +265,17 @@ fn ButtonItems(goal: Goal, shown: String) -> Element {
     }
 }
 
-/// Замена рисунков элемента, который не кнопка, или фона панели.
+/// Замена рисунков элемента, который не кнопка, фона панели или картинки окна.
 #[component]
 fn PictureItems(goal: Option<Goal>) -> Element {
     let editor = editor();
-    let id = match &goal {
-        Some(Goal::Element(_, id)) => id.as_str(),
-        _ => "",
-    };
     let slots = editor.slots.read();
-    let slots = slots.iter().filter(|slot| slot.element == id);
-    let own: Vec<Slot> = slots.cloned().collect();
+    let is_own = |slot: &&Slot| match &goal {
+        Some(Goal::Element(_, id)) => slot.element == *id,
+        Some(Goal::Button(image)) => slot.image == *image,
+        None => slot.element.is_empty(),
+    };
+    let own: Vec<Slot> = slots.iter().filter(is_own).cloned().collect();
     let mut states: Vec<(&'static str, Vec<String>)> = Vec::new();
     for slot in &own {
         let name = signs::state(slot.state);
@@ -247,9 +284,28 @@ fn PictureItems(goal: Option<Goal>) -> Element {
             None => states.push((name, vec![slot.image.clone()])),
         }
     }
+    let parts = crop::parts(own.iter());
+    let place = match &goal {
+        Some(Goal::Button(image)) => Some(image.clone()),
+        _ => None,
+    };
+    let subject = match &place {
+        Some(image) => signs::window_image(image),
+        None => Subject::new(&editor).title,
+    };
+    // Место окна, у которого был только цвет, открывается картинкой: дальше правят
+    // уже её.
+    let open = move || {
+        if let Some(image) = &place {
+            editor.focus_button(image);
+        }
+    };
+    let can_crop = editor.can_crop() && !parts.is_empty();
+    // Из чужой темы берут всё сразу: жёлоб с движком, фон во всех состояниях.
+    let ready = own.iter().filter(|slot| art::takes_ready(slot.format));
+    let ready: Vec<String> = ready.map(|slot| slot.image.clone()).collect();
     let all: Vec<String> = own.into_iter().map(|slot| slot.image).collect();
-    let pictures = editor.pictures(&all);
-    let has_own = pictures.iter().any(|picture| picture.file.is_some());
+    let has_own = editor.is_changed(&all);
     let is_single = states.len() == 1;
     // У фона рисунок меняют редко, а состояний много: они ждут своего щелчка.
     let mut unfolded = use_signal(|| false);
@@ -270,8 +326,35 @@ fn PictureItems(goal: Option<Goal>) -> Element {
                     key: "{state}",
                     name: title(state),
                     first: at == 0,
-                    onclick: move |()| editor.ask_drawing(images.clone()),
+                    onclick: {
+                        let open = open.clone();
+                        move |()| {
+                            open();
+                            editor.ask_drawing(images.clone());
+                        }
+                    },
                 }
+            }
+        }
+        if !ready.is_empty() {
+            Choice {
+                name: t("Взять из темы REAPER…", "Take from a REAPER theme…"),
+                onclick: {
+                    let open = open.clone();
+                    move |()| {
+                        open();
+                        editor.ask_donor(ready.clone());
+                    }
+                },
+            }
+        }
+        if can_crop {
+            Choice {
+                name: t("Взять с эталона…", "Take from the reference…"),
+                onclick: move |()| {
+                    open();
+                    editor.ask_crop(subject.clone(), parts.clone(), 0);
+                },
             }
         }
         if has_own {
@@ -283,11 +366,12 @@ fn PictureItems(goal: Option<Goal>) -> Element {
     }
 }
 
-/// Цвет окна или клип: возврат к палитре и свой рисунок.
+/// Цвет окна или клип: свой рисунок и возврат к палитре.
 #[component]
 fn ColorItems() -> Element {
     let editor = editor();
-    let Some(key) = editor.search.read().key else {
+    let search = editor.search.read();
+    let (Some(key), picture) = (search.key, search.picture) else {
         return rsx! {};
     };
     let is_own = editor.document.read().project().colors.contains_key(key);
@@ -295,12 +379,12 @@ fn ColorItems() -> Element {
         .map(str::to_owned)
         .into_iter()
         .collect();
-    let has_own = editor
-        .pictures(&images)
-        .iter()
-        .any(|picture| picture.file.is_some());
+    let has_own = editor.is_changed(&images);
     let drawn = images.clone();
     rsx! {
+        if let Some(image) = picture {
+            PictureItems { goal: Goal::Button(image.to_owned()) }
+        }
         if !images.is_empty() {
             Choice {
                 name: t("Заменить рисунком…", "Replace with a picture…"),

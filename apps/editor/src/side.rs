@@ -46,7 +46,10 @@ fn Navigation() -> Element {
         (stage.whole, stage.page, stage.panel)
     };
     let pages = [
-        (Page::Buttons, t("Тулбар и кнопки", "Toolbar and buttons")),
+        (
+            Page::Buttons,
+            t("Кнопки и фоны окон", "Window buttons and backgrounds"),
+        ),
         (
             Page::Colors,
             t("Клипы и цвета окон", "Clips and window colors"),
@@ -120,7 +123,7 @@ fn Additions() -> Element {
     rsx! {
         div { class: "additions",
             h2 { {t("Свои", "Custom")} }
-            for new in [New::Text, New::Button, New::Fill] {
+            for new in [New::Text, New::Button, New::Fill, New::Picture] {
                 Addition { key: "{new:?}", panel, new }
             }
             if !known.is_empty() {

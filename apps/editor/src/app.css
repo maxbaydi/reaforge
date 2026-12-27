@@ -40,6 +40,8 @@ button:disabled { opacity: .45; cursor: default; }
 .primary { background: var(--lamp); color: var(--on-lamp); font-weight: 600; }
 .primary:hover:not(:disabled) { background: #f5b659; }
 .language { background: none; padding: 5px 7px; color: var(--quiet); font-size: 12px; }
+.help { display: grid; place-content: center; width: 20px; height: 20px; border: 1px solid var(--line); border-radius: 50%; color: var(--quiet); font-size: 12px; text-decoration: none; }
+.help:hover { color: var(--text); border-color: var(--quiet); }
 
 .icon { width: 16px; height: 16px; display: block; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
 .tool { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; background: none; color: var(--quiet); flex: none; }
@@ -89,7 +91,25 @@ button:disabled { opacity: .45; cursor: default; }
 .hint { margin: 8px 0 0; color: var(--quiet); font-size: 12px; }
 .side > .hint { padding: 4px 18px; }
 
-.stage { overflow: auto; display: flex; min-width: 0; }
+.middle { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.stage { position: relative; flex: 1; overflow: auto; display: flex; min-width: 0; min-height: 0; }
+/* Эталон над холстом. Высоту меняют за нижний край: это край самого эталона. */
+.reference { flex: none; display: flex; flex-direction: column; height: 38%; min-height: 96px; max-height: 80%; resize: vertical; overflow: hidden; border-bottom: 2px solid var(--line); background: var(--surface); }
+.reference header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.reference h2 { margin: 0 6px 0 0; font-size: 12px; font-weight: 600; }
+.reference header .choices { margin-right: auto; }
+.reference .sheet { flex: 1; min-height: 0; overflow: auto; background: #000; }
+.reference img { display: block; max-width: none; }
+.reference img.crisp { image-rendering: pixelated; }
+.reference.folded { height: auto; min-height: 0; resize: none; }
+.reference .sheet { position: relative; }
+.reference img.picking { cursor: crosshair; }
+.crop-hint { display: flex; align-items: center; gap: 8px; margin-right: 12px; padding: 2px 8px; border-radius: 6px; background: var(--theme-panel); }
+.crop-hint p { margin: 0; color: var(--lamp); white-space: nowrap; }
+.crop-box { position: absolute; border: 1px solid var(--lamp); background: rgb(255 255 255 / 15%); pointer-events: none; }
+.reference input[type=range] { width: 110px; }
+.overlay { position: absolute; z-index: 5; max-width: none; transform: scale(var(--zoom)); transform-origin: 0 0; pointer-events: none; user-select: none; }
+.overlay.held { pointer-events: auto; cursor: move; }
 /* Панель стоит на месте: если бы она центрировалась, край уходил бы от мыши. */
 .desk { flex: 1; min-width: max-content; min-height: max-content; padding: 40px 48px 64px 40px; }
 .stage figure { margin: 0; display: inline-block; }
@@ -125,6 +145,12 @@ button:disabled { opacity: .45; cursor: default; }
 .menu { position: absolute; left: var(--left); top: var(--top); width: 304px; max-height: calc(100vh - var(--top) - 8px); overflow-y: auto; padding: 8px 6px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 12px 34px #000a; animation: appear .12s; }
 .menu > :not([role=menuitem], hr) { margin-left: 10px; margin-right: 10px; }
 .menu .subject { margin-top: 2px; }
+.menu .caption { margin-top: 4px; margin-bottom: 6px; color: var(--quiet); font-size: 12px; }
+.view-field { display: grid; gap: 4px; margin-bottom: 8px; }
+.view-field > span { color: var(--quiet); }
+.menu .view-field button { padding: 3px 8px; font-size: 12px; }
+.views h2 { margin-bottom: 0; }
+.views .hint { margin-bottom: 10px; }
 .menu .slider { grid-template-columns: 96px 1fr 56px; min-height: 28px; }
 .menu > [role=menuitem] { display: flex; justify-content: space-between; gap: 18px; width: 100%; padding: 6px 10px; background: none; text-align: left; }
 .menu > [role=menuitem]:is(:hover, :focus-visible) { background: var(--raised); outline: none; }
@@ -182,7 +208,9 @@ h3 { margin: 12px 0 2px; font-size: 12px; font-weight: 600; color: var(--quiet);
 input[type=range] { width: 100%; accent-color: var(--lamp); }
 input[type=number], input[type=text]:not(.title), select { width: 100%; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--ground); font-variant-numeric: tabular-nums; }
 input[type=checkbox] { accent-color: var(--lamp); width: 16px; height: 16px; }
-.code { display: grid; grid-template-columns: 28px 1fr; gap: 5px; }
+.code { display: grid; grid-template-columns: 28px 1fr 28px; gap: 5px; }
+.code .pipette, .code .pipette:hover:not(:disabled) { display: grid; place-items: center; box-shadow: none; color: var(--quiet); }
+.code .pipette:hover:not(:disabled) { color: var(--text); background: var(--raised); }
 .code button, .code button:hover:not(:disabled) { padding: 0; border-radius: 4px; box-shadow: inset 0 0 0 1px #fff2; }
 .code [aria-expanded=true] { outline: 2px solid var(--lamp); outline-offset: 1px; }
 .picker { margin: 4px 0 12px; }
@@ -237,7 +265,6 @@ input[type=checkbox] { accent-color: var(--lamp); width: 16px; height: 16px; }
 .field > .choices { grid-column: 1 / -1; }
 .field:has(> .choices) { margin-top: 4px; }
 .sections > .samples { margin-top: 10px; }
-.clip > .rf-image { position: absolute; inset: 0; pointer-events: none; box-sizing: border-box; }
 .glyphs { margin: 4px 0 10px; padding: 8px; border-radius: 6px; background: var(--ground); }
 .find { display: flex; gap: 6px; margin-top: 6px; }
 .find input { min-width: 0; }
@@ -249,7 +276,16 @@ i.sign { background: currentColor; mask: var(--drawing) center / contain no-repe
 .desk.windows { min-width: 0; }
 .windows section { margin-bottom: 28px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 3px; background: var(--theme-panel); }
-.window-button, .window-button:hover:not(:disabled) { padding: 2px; border-radius: 4px; background: none; }
+.window-button { padding: 2px; border-radius: 4px; }
+.window-button, .window-button:hover:not(:disabled) { background: none; }
+/* Картинка растёт вместе с холстом, а подпись под ней остаётся подписью. */
+.window-button.tile { display: flex; align-items: center; gap: 8px; padding: 4px 8px; color: inherit; font-size: calc(12px / var(--zoom, 1)); }
+.window-button .bar { display: block; width: 96px; height: 17px; }
+/* Картинку, которой в теме нет, рисует сам REAPER. */
+.window-button[data-spare=true] { outline: 1px dashed #8888; outline-offset: -1px; }
+.window-button[data-spare=true] > i { opacity: .6; }
+.tile[data-spare=true] > .rf-picture { box-shadow: inset 0 0 0 1px #8885; }
+.windows summary { margin-bottom: 8px; cursor: pointer; }
 .window-button[aria-pressed=true] { outline: 1px solid var(--lamp); }
 .areas { overflow-y: auto; border-top: 1px solid var(--line); }
 
@@ -257,6 +293,10 @@ i.sign { background: currentColor; mask: var(--drawing) center / contain no-repe
 .spot { position: relative; cursor: pointer; }
 /* Подсвечено только то, что выберет щелчок, а не всё, что под ним. */
 .spot:hover:not(:has(.spot:hover, .board:hover, .window-button:hover)) { box-shadow: inset 0 0 0 1px #ffffff80; }
+/* Картинка темы закрывает место целиком, но лежит под тем, что на нём стоит. */
+:is(.clip, .spot.drawn) { isolation: isolate; }
+.spot > .rf-image { position: absolute; inset: 0; z-index: -1; box-sizing: border-box; pointer-events: none; }
+.parts .spot.drawn:is(.tab, .white-key, .black-key) { background: none !important; }
 .spot[data-chosen=true] { outline: 1.5px solid var(--lamp); outline-offset: -1px; }
 .parts .word { display: inline-block; padding: 0 4px; white-space: pre; }
 .parts .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; padding: 0 10px; }
@@ -304,6 +344,7 @@ i.sign { background: currentColor; mask: var(--drawing) center / contain no-repe
 .midi-editor .boxes i { flex: 1; max-width: 28px; height: 12px; background: #0000008c; }
 .midi-editor .piano { overflow: hidden; }
 .midi-editor .black-key { position: absolute; left: 0; }
+.midi-editor .white-key { position: absolute; left: 0; right: 0; }
 /* Линия между клавишами тонкая, а попасть по ней можно и рядом. */
 .midi-editor .key-line { position: absolute; right: 0; height: 3px; margin-top: -1px; padding: 1px 0; background-clip: content-box !important; }
 .midi-editor .key-name { position: absolute; right: 3px; display: grid; align-items: center; font-size: 9px; }
@@ -363,6 +404,9 @@ i.sign { background: currentColor; mask: var(--drawing) center / contain no-repe
 .reaper .tick b { font-size: 12px; }
 .reaper .tick small { font-size: 9px; }
 .reaper .middle { display: grid; grid-template-columns: max-content 1fr; }
+.reaper .middle[data-tracks=right] { grid-template-columns: 1fr max-content; }
+.reaper .middle[data-tracks=right] > .column { order: 1; }
+.reaper .strips.master-right > [data-panel=MasterMixer] { order: 1; }
 .reaper .column { padding: 0 0 calc(24px * var(--zoom)); }
 .reaper .timeline { display: flex; flex-direction: column; min-width: 0; }
 .reaper .view { flex: 1; display: grid; grid-template: 1fr auto / 1fr auto; min-height: 0; }
@@ -382,6 +426,8 @@ i.sign { background: currentColor; mask: var(--drawing) center / contain no-repe
 .reaper .board[data-open=true] { z-index: 2; }
 .reaper .row-lane { position: relative; overflow: hidden; }
 .reaper .ground { position: absolute; inset: 0 0 1px; }
+.grid.dotted { -webkit-mask-image: repeating-linear-gradient(#000 0 1px, #0000 1px 2px); mask-image: repeating-linear-gradient(#000 0 1px, #0000 1px 2px); }
+.reaper .grid-over { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .reaper .clip-place { position: absolute; top: 1px; bottom: 2px; display: flex; flex-direction: column; }
 .reaper .clip { position: relative; flex: 1; height: auto; min-height: 0; display: flex; }
 /* Кнопки клипа и название: ручка в 14 пикселях от края, «M» в 34, название в 65. */
@@ -389,6 +435,9 @@ i.sign { background: currentColor; mask: var(--drawing) center / contain no-repe
 .clip-head .gain { flex: none; width: 15px; height: 15px; margin-right: 5px; border: 1px solid #0007; border-radius: 50%; }
 .clip-head .window-button, .clip-head .window-button:hover:not(:disabled) { flex: none; width: 15px; padding: 0; display: grid; place-items: center; }
 .reaper .clip-head .clip-name { padding: 0 4px 0 1px; font-size: 11px; line-height: 15px; }
+/* Метка сидит на верхнем крае клипа: на две трети выше него, как в REAPER. */
+.selected-mark { position: absolute; left: 1px; top: 8px; z-index: 3; cursor: pointer; }
+[data-inside=true] > .selected-mark { top: -7px; }
 [data-inside=true] > .clip-head { position: absolute; inset: 1px 0 auto; z-index: 2; pointer-events: none; }
 [data-inside=true] > .clip-head > :not(.gain) { pointer-events: auto; }
 .reaper .wave { inset: 0; }
@@ -469,6 +518,12 @@ i.sign { background: currentColor; mask: var(--drawing) center / contain no-repe
 .found-color i { width: 26px; height: 16px; border-radius: 3px; box-shadow: inset 0 0 0 1px #fff3; }
 .found-color[aria-pressed=true], .found-color[aria-pressed=true]:hover { background: #4a3a1f; }
 .answers .aside { margin-right: auto; }
+.donors { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; max-height: 60vh; margin-bottom: 16px; overflow: auto; }
+.donor, .donor:hover:not(:disabled) { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 10px 10px; border-radius: 8px; background: var(--theme-panel); }
+.donor:hover:not(:disabled) { outline: 2px solid var(--lamp); }
+.donor .frames { display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 40px; justify-content: center; }
+.donor img { max-width: 100%; max-height: 72px; }
+.donor span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .answers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
 .failure { margin: auto; max-width: 60ch; padding: 32px; }

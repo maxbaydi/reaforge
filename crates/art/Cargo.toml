@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 catalog = { workspace = true }
+compiler = { workspace = true }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 project = { workspace = true }
 resvg = "0.51"
@@ -16,6 +17,7 @@ resvg = "0.51"
 ttf-parser = "0.25.1"
 theme-io = { workspace = true }
 thiserror = "2.0.21"
+walter = { workspace = true }
 
 [lints]
 workspace = true

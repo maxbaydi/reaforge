@@ -2,77 +2,20 @@
 //!
 //! Из них собраны образец на странице цветов и общий холст.
 
-use catalog::SCROLLBAR;
+use catalog::{View, window_image};
 use dioxus::prelude::*;
-use preview::{Cover, Curve, ScrollBar, Voice, notes, outline, peaks};
-use project::{Project, color_key};
+use preview::{Cover, Curve, ScrollBar, Thumb, Voice, notes, outline, peaks, rectified};
 use theme_io::Color;
 
 use crate::buttons::WindowButton;
-use crate::colors::key_name;
 use crate::editor::editor;
 use crate::midi::{MidiEditor, MidiModes};
+use crate::reaper;
 use crate::signs;
+use crate::spot::{Spot, use_css};
 use crate::stage::Page;
 use crate::swap::Goal;
 use crate::text::t;
-
-/// Цвет ключа для стилей окна.
-fn css(project: &Project, key: &str) -> String {
-    let color = color_key(key).and_then(|key| project.window_color(key));
-    color.map_or_else(String::new, |color| color.to_string())
-}
-
-fn use_css(of: &'static str) -> Memo<String> {
-    let document = editor().document;
-    use_memo(use_reactive!(|(of,)| css(document.read().project(), of)))
-}
-
-/// Кусок окна: щелчок открывает его цвет, правая кнопка — быструю правку.
-#[component]
-pub fn Spot(
-    /// Ключ цвета.
-    of: &'static str,
-    class: String,
-    /// Цветом красится текст, а не фон.
-    #[props(default)]
-    ink: bool,
-    /// Место на холсте, если его не задаёт класс.
-    #[props(default)]
-    place: String,
-    /// Цвет трека, который закрывает цвет темы.
-    tint: Option<Color>,
-    /// Целое, меню которого открывает правая кнопка.
-    whole: Option<&'static str>,
-    children: Element,
-) -> Element {
-    let editor = editor();
-    let color = use_css(of);
-    let chosen = use_memo(use_reactive!(|(of,)| {
-        let is_open = editor.stage.read().page == Page::Colors;
-        is_open && editor.search.read().key == Some(of)
-    }));
-    let color = tint.map_or_else(&*color, |tint| tint.to_string());
-    let paint = if ink { "color" } else { "background" };
-    rsx! {
-        div {
-            class: "spot {class}",
-            "data-key": of,
-            "data-chosen": "{chosen}",
-            title: color_key(of).map(key_name),
-            style: "{paint}:{color};{place}",
-            onclick: move |event| {
-                event.stop_propagation();
-                editor.focus_color(of);
-            },
-            oncontextmenu: move |event| {
-                editor.focus_color(whole.unwrap_or(of));
-                editor.open_menu(&event, None);
-            },
-            {children}
-        }
-    }
-}
 
 /// Запись, волну которой показывает клип.
 #[derive(Clone, Copy, PartialEq)]
@@ -92,16 +35,20 @@ pub fn Wave(
     /// Цвет края, если он свой.
     edge: Option<String>,
 ) -> Element {
-    let path = use_memo(use_reactive!(|(recording,)| {
+    let editor = editor();
+    // Обычная волна или выпрямленная — настройка самого REAPER.
+    let is_rectified = editor.document.read().project().view(View::Peaks).id == reaper::RECTIFIED;
+    let path = use_memo(use_reactive!(|(recording, is_rectified)| {
         let Recording {
             voice,
             take,
             columns,
             midi,
         } = recording;
-        match midi {
-            true => notes(take, columns),
-            false => outline(&peaks(voice, take, columns)),
+        match (midi, is_rectified) {
+            (true, _) => notes(take, columns),
+            (false, true) => rectified(&peaks(voice, take, columns)),
+            (false, false) => outline(&peaks(voice, take, columns)),
         }
     }));
     rsx! {
@@ -166,7 +113,13 @@ pub fn LaneClip(
     tint: Option<Color>,
 ) -> Element {
     let editor = editor();
-    let is_inside = editor.stage.read().names_inside;
+    let document = editor.document.read();
+    let project = document.project();
+    // Место названия и кнопки клипа — настройки самого REAPER.
+    let name_place = project.view(View::ClipName).id;
+    let is_inside = name_place == reaper::INSIDE;
+    let has_name = name_place != reaper::HIDDEN;
+    let has_buttons = project.view(View::ClipButtons).id != reaper::HIDDEN;
     let label = match (is_inside, selected) {
         (false, false) => "col_mi_label_float",
         (false, true) => "col_mi_label_float_sel",
@@ -181,13 +134,48 @@ pub fn LaneClip(
     rsx! {
         div { class: "clip-place", "data-inside": "{is_inside}", style: "{place}",
             div { class: "clip-head",
-                // Ручка громкости клипа: её REAPER рисует сам.
-                i { class: "gain" }
-                WindowButton { name: "item_mute_off" }
-                WindowButton { name: "item_fx_off" }
-                Spot { of: label, class: "clip-name", ink: true, whole, {name} }
+                if has_buttons {
+                    // Ручка громкости клипа: её REAPER рисует сам.
+                    i { class: "gain" }
+                    WindowButton { name: "item_mute_off" }
+                    WindowButton { name: "item_fx_off" }
+                }
+                if has_name {
+                    Spot { of: label, class: "clip-name", ink: true, whole, {name} }
+                }
             }
             Clip { recording, selected, tint }
+            if selected {
+                SelectedMark {}
+            }
+        }
+    }
+}
+
+/// Метка на углу выделенного клипа, если тема её задаёт.
+#[component]
+fn SelectedMark() -> Element {
+    const IMAGE: &str = "item_seldot";
+    let gallery = editor().gallery;
+    let gallery = gallery.read();
+    let Some(gallery) = gallery
+        .as_ref()
+        .ok()
+        .filter(|gallery| gallery.is_own(IMAGE))
+    else {
+        return rsx! {};
+    };
+    let size = window_image(IMAGE).map(|known| (known.width, known.height));
+    rsx! {
+        div {
+            class: "selected-mark",
+            "data-image": IMAGE,
+            title: signs::window_image(IMAGE),
+            onclick: move |event| {
+                event.stop_propagation();
+                editor().focus_button(IMAGE);
+            },
+            Thumb { image: IMAGE, gallery: gallery.clone(), size }
         }
     }
 }
@@ -218,6 +206,17 @@ const BAR_STEP: f32 = 25.0;
 /// Регионы, маркеры и линейка времени.
 #[component]
 pub fn Timeline() -> Element {
+    let editor = editor();
+    let document = editor.document.read();
+    let project = document.project();
+    // Единицы линейки — настройки самого REAPER.
+    let unit = project.view(View::RulerUnit).id;
+    let has_second = unit != reaper::TIME && project.view(View::RulerSecond).id != reaper::NONE;
+    let label = |bar: &'static str, time: &'static str| match unit {
+        reaper::TIME => time,
+        reaper::BARS_MINIMAL => bar.split_once('.').map_or(bar, |(whole, _)| whole),
+        _ => bar,
+    };
     rsx! {
         Spot { of: "region_lane_bg", class: "lane",
             Spot { of: "region", class: "region",
@@ -234,21 +233,27 @@ pub fn Timeline() -> Element {
                     class: "tick",
                     ink: true,
                     place: "left:{index as f32 * BAR_STEP}%",
-                    b { {bar} }
-                    small { {time} }
+                    b { {label(bar, time)} }
+                    if has_second {
+                        small { {time} }
+                    }
                 }
             }
         }
     }
 }
 
-/// Полоса прокрутки аранжировки: щелчок открывает её вид.
+/// Полоса прокрутки: щелчок открывает её вид.
 #[component]
-pub fn Scrollbar(#[props(default)] vertical: bool) -> Element {
+pub fn Scrollbar(
+    /// Её картинка: у аранжировки и у редактора MIDI они разные.
+    image: &'static str,
+    #[props(default)] vertical: bool,
+) -> Element {
     let editor = editor();
     let is_chosen = use_memo(move || {
         let is_open = editor.stage.read().page == Page::Buttons;
-        is_open && editor.picture.read().as_deref() == Some(SCROLLBAR)
+        is_open && editor.picture.read().as_deref() == Some(image)
     });
     let gallery = editor.gallery.read();
     let Ok(gallery) = gallery.as_ref() else {
@@ -257,18 +262,18 @@ pub fn Scrollbar(#[props(default)] vertical: bool) -> Element {
     rsx! {
         div {
             class: if vertical { "scroll along" } else { "scroll across" },
-            "data-image": SCROLLBAR,
+            "data-image": image,
             "data-chosen": "{is_chosen}",
-            title: signs::window_image(SCROLLBAR),
+            title: signs::window_image(image),
             onclick: move |event| {
                 event.stop_propagation();
-                editor.focus_button(SCROLLBAR);
+                editor.focus_button(image);
             },
             oncontextmenu: move |event| {
-                editor.focus_button(SCROLLBAR);
-                editor.open_menu(&event, Some(Goal::Button(SCROLLBAR.to_owned())));
+                editor.focus_button(image);
+                editor.open_menu(&event, Some(Goal::Button(image.to_owned())));
             },
-            ScrollBar { gallery: gallery.clone(), vertical }
+            ScrollBar { image, gallery: gallery.clone(), vertical }
         }
     }
 }
@@ -321,12 +326,33 @@ pub fn EnvelopeLine(
     }
 }
 
-/// Сетка под клипами.
+/// Сетка дорожки. Её линии лежат под клипами, а поверх клипов REAPER рисует их,
+/// пока в его настройках сетка не убрана вниз: для этого у дорожки есть вторая
+/// сетка, `over`, которая щелчков не принимает.
 #[component]
-pub fn Grid() -> Element {
-    rsx! {
-        Spot { of: "col_gridlines2", class: "grid bar-line" }
-        Spot { of: "col_gridlines3", class: "grid beat-line" }
+pub fn Grid(#[props(default)] over: bool) -> Element {
+    let editor = editor();
+    let document = editor.document.read();
+    let project = document.project();
+    let is_hidden = project.view(View::GridLines).id == reaper::HIDDEN;
+    if is_hidden || over && project.view(View::GridOrder).id != reaper::OVER {
+        return rsx! {};
+    }
+    let style = if project.view(View::GridStyle).id == reaper::DOTTED {
+        "dotted"
+    } else {
+        ""
+    };
+    let lines = rsx! {
+        Spot { of: "col_gridlines2", class: "grid bar-line {style}" }
+        Spot { of: "col_gridlines3", class: "grid beat-line {style}" }
+    };
+    if over {
+        rsx! {
+            div { class: "grid-over", "aria-hidden": "true", {lines} }
+        }
+    } else {
+        lines
     }
 }
 
@@ -344,10 +370,10 @@ pub fn Cursors() -> Element {
 pub fn DockTabs(chosen: &'static str, other: &'static str) -> Element {
     rsx! {
         Spot { of: "docker_bg", class: "docker",
-            Spot { of: "docker_selface", class: "tab",
+            Spot { of: "docker_selface", class: "tab", picture: "tab_down_sel",
                 Spot { of: "docker_text_sel", class: "word", ink: true, {chosen} }
             }
-            Spot { of: "docker_unselface", class: "tab",
+            Spot { of: "docker_unselface", class: "tab", picture: "tab_down",
                 Spot { of: "docker_text", class: "word", ink: true, {other} }
             }
         }

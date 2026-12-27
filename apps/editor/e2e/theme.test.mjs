@@ -173,7 +173,7 @@ describe("вторая тема из первой", () => {
   });
 
   test("кнопка тулбара получает иконку из каталога", async () => {
-    await button("Тулбар и кнопки").click();
+    await button("Кнопки и фоны окон").click();
     const save = "[data-image=toolbar_save] .rf-picture";
     const before = await picture(save);
     await page.locator("[data-image=toolbar_save]").click();
@@ -200,7 +200,9 @@ describe("вторая тема из первой", () => {
     await until(async () => (await color()) === "rgb(16, 32, 48)", "образец прежний");
     await field("Найти цвет").fill("сетка: такты");
     await page.locator(".inspector [data-color=col_gridlines2]").waitFor();
-    assert.equal(await page.locator(".inspector [data-color]").count(), 2, "аранжировка и MIDI");
+    // Найденное сменяет прежний список не сразу.
+    const found = page.locator(".inspector [data-color]");
+    await until(async () => (await found.count()) === 2, "аранжировка и MIDI");
   });
 
   test("параметры темы добавляются и попадают в показ", async () => {

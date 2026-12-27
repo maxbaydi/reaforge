@@ -5,6 +5,7 @@
 
 use catalog::{CUSTOM_PREFIX, Flag, Operator, Panel, Property};
 use project::{Condition, Design, Paint, Project, Props, Role, Rule, Style, Value};
+use theme_io::Color;
 
 use crate::create::{New, add};
 use crate::style::{add_rule, style, style_mut};
@@ -13,6 +14,9 @@ use crate::style::{add_rule, style, style_mut};
 pub const TINTED: [Panel; 2] = [Panel::Track, Panel::Mixer];
 
 const NAME: &str = "tint";
+/// Затемнение под цветом трека: лежит ниже подложки с цветом.
+const SHADE: &str = "shade";
+const BLACK: Color = Color::new(0, 0, 0);
 const COLORED: Condition = Condition::Flag(Flag::Colored, true);
 const SELECTED: Condition = Condition::Flag(Flag::Selected, true);
 
@@ -21,10 +25,31 @@ const SELECTED: Condition = Condition::Flag(Flag::Selected, true);
 pub struct Tint {
     pub plain: u8,
     pub selected: u8,
+    /// Насколько панель под цветом трека темнее обычной: без этого яркий цвет,
+    /// смешанный с серым фоном, выходит блёклым. 0 — затемнения нет.
+    pub shade: u8,
 }
 
 fn id() -> String {
     format!("{CUSTOM_PREFIX}{NAME}")
+}
+
+fn shade_id() -> String {
+    format!("{CUSTOM_PREFIX}{SHADE}")
+}
+
+/// Правило, которое затемняет панель трека с цветом, и его затемнение.
+fn shade_of(style: &Style) -> Option<(usize, u8)> {
+    let darkness = |rule: &Rule| match rule.set.get(&Property::Background) {
+        Some(Value::Paint(Paint::Fixed { alpha, .. })) if rule.when.contains(&COLORED) => {
+            Some(*alpha)
+        }
+        _ => None,
+    };
+    let rules = style.rules.iter().enumerate().rev();
+    rules
+        .into_iter()
+        .find_map(|(at, rule)| Some((at, darkness(rule)?)))
 }
 
 /// Непрозрачность, которую правило даёт цвету трека.
@@ -51,9 +76,11 @@ pub fn tint(design: &Design) -> Tint {
     };
     let read = |selected| strength(&style.rules[rule_for(style, selected)?]);
     let plain = read(false).unwrap_or_default();
+    let shade = self::style(design, &shade_id()).and_then(shade_of);
     Tint {
         plain,
         selected: read(true).unwrap_or(plain),
+        shade: shade.map_or(0, |(_, darkness)| darkness),
     }
 }
 
@@ -78,7 +105,7 @@ pub fn set_tint(project: &mut Project, panel: Panel, tint: Tint) {
     }
     let design = project.panels.entry(panel).or_default();
     if style(design, &id()).is_none() {
-        lay_plate(design, panel);
+        lay_plate(design, panel, NAME);
     }
     let Some(style) = style_mut(design, &id()) else {
         return;
@@ -89,6 +116,7 @@ pub fn set_tint(project: &mut Project, panel: Panel, tint: Tint) {
         add_rule(style, when)
     });
     let when = style.rules[plain].when.clone();
+    let colored = when.clone();
     // Выделенному нужно правило сильнее обычного, то есть следующее за ним.
     let selected = rule_for(style, true).filter(|at| *at > plain);
     let selected = selected.unwrap_or_else(|| {
@@ -103,14 +131,37 @@ pub fn set_tint(project: &mut Project, panel: Panel, tint: Tint) {
         set.insert(Property::Visible, Value::Flag(true));
         set.insert(Property::Background, paint);
     }
+    set_shade(design, panel, tint.shade, colored);
+}
+
+/// Затемняет панель под цветом трека при тех же условиях, что и сама окраска.
+/// Пока затемнения не просили, лишней подложки в теме нет.
+fn set_shade(design: &mut Design, panel: Panel, shade: u8, when: Vec<Condition>) {
+    if style(design, &shade_id()).is_none() {
+        if shade == 0 {
+            return;
+        }
+        lay_plate(design, panel, SHADE);
+    }
+    let Some(style) = style_mut(design, &shade_id()) else {
+        return;
+    };
+    let rule = shade_of(style).map_or_else(|| add_rule(style, when), |(at, _)| at);
+    let paint = Paint::Fixed {
+        color: BLACK,
+        alpha: shade,
+    };
+    let set = &mut style.rules[rule].set;
+    set.insert(Property::Visible, Value::Flag(shade > 0));
+    set.insert(Property::Background, Value::Paint(paint));
 }
 
 /// Кладёт под элементы подложку во всю панель. Пока у трека нет цвета, её не видно.
-fn lay_plate(design: &mut Design, panel: Panel) {
+fn lay_plate(design: &mut Design, panel: Panel, name: &str) {
     let made = add(design, panel, New::Fill, None);
     let element = design.elements.iter_mut().find(|known| known.id == made);
     if let Some(element) = element {
-        element.id = id();
+        element.id = format!("{CUSTOM_PREFIX}{name}");
         let props = &mut element.style.props;
         let clear = Paint::Role {
             role: Role::Panel,

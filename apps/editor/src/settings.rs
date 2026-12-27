@@ -12,6 +12,10 @@ use crate::text::Language;
 const FOLDER_VARIABLE: &str = "REAFORGE_DATA";
 /// Другой каталог иконок: тестам не нужна сеть.
 const ICONS_VARIABLE: &str = "REAFORGE_ICONS";
+/// Папка тем REAPER вместо настоящей: для проверок.
+const THEMES_VARIABLE: &str = "REAFORGE_THEMES";
+/// Где REAPER держит свои настройки и темы, считая от папки настроек программ.
+const REAPER_THEMES: [&str; 2] = ["REAPER", "ColorThemes"];
 const FOLDER: &str = "ReaForge";
 const LIBRARY: &str = "library";
 const FILE: &str = "settings.json";
@@ -26,6 +30,8 @@ pub struct Settings {
     pub advanced: bool,
     /// На холсте одна панель крупно, а не всё окно REAPER.
     pub single: bool,
+    /// Файл эталона, который стоит над холстом.
+    pub reference: Option<PathBuf>,
 }
 
 pub fn folder() -> PathBuf {
@@ -40,6 +46,18 @@ pub fn folder() -> PathBuf {
 /// Заготовки, общие для всех проектов.
 pub fn library() -> Library {
     Library::new(folder().join(LIBRARY))
+}
+
+/// Папка, в которой REAPER держит установленные темы.
+pub fn color_themes() -> PathBuf {
+    match std::env::var_os(THEMES_VARIABLE) {
+        Some(folder) => folder.into(),
+        None => REAPER_THEMES
+            .iter()
+            .fold(dirs::config_dir().unwrap_or_default(), |path, part| {
+                path.join(part)
+            }),
+    }
 }
 
 /// Адрес каталога иконок.

@@ -44,16 +44,13 @@ pub(crate) fn within(design: &Design, id: &str, groups: &[String]) -> bool {
 }
 
 /// Складывает элементы в новую группу; порядок — как они стоят на панели.
-/// Возвращает имя группы. Нужны хотя бы два видимых элемента из одного места:
-/// оба с панели или оба из одной группы.
+/// Возвращает имя группы. Нужны хотя бы два элемента из одного места: оба с
+/// панели или оба из одной группы. На панели хотя бы один должен быть виден,
+/// иначе группе негде встать; внутри группы место считает она сама.
 pub fn group(design: &mut Design, ids: &[String], areas: &Areas, flow: Flow) -> Option<String> {
     let home = |id: &String| parent(design, id).map(|group| group.id.clone());
-    let seen = ids
-        .iter()
-        .filter_map(|id| Some((id.clone(), areas.get(id)?)));
-    let mut items: Vec<(String, Area)> = seen.collect();
-    let outer = home(&items.first()?.0);
-    if items.len() < 2 || items.iter().any(|(id, _)| home(id) != outer) {
+    let outer = home(ids.first()?);
+    if ids.len() < 2 || ids.iter().any(|id| home(id) != outer) {
         return None;
     }
     // Начало и конец вдоль группы и удвоенная середина поперёк.
@@ -61,25 +58,46 @@ pub fn group(design: &mut Design, ids: &[String], areas: &Areas, flow: Flow) -> 
         Flow::Row => (area.left, area.right, area.top + area.bottom),
         Flow::Column => (area.top, area.bottom, area.left + area.right),
     };
-    items.sort_by(|(_, a), (_, b)| span(a).0.total_cmp(&span(b).0));
-    let around = areas.around(items.iter().map(|(id, _)| id.as_str()))?;
-    let gaps = items.windows(2).map(|pair| {
+    // У скрытого элемента места нет: он встаёт за тем, за кем шёл у себя дома.
+    let mut start = f32::NEG_INFINITY;
+    let mut items = Vec::new();
+    for id in neighbours(design, outer.as_deref()) {
+        if !ids.contains(&id) {
+            continue;
+        }
+        let area = areas.get(&id);
+        if let Some(area) = &area {
+            start = span(area).0;
+        }
+        items.push((id, area, start));
+    }
+    items.sort_by(|(.., a), (.., b)| a.total_cmp(b));
+    let seen: Vec<(&str, Area)> = items
+        .iter()
+        .filter_map(|(id, area, _)| Some((id.as_str(), (*area)?)))
+        .collect();
+    let around = areas.around(seen.iter().map(|(id, _)| *id));
+    if outer.is_none() && around.is_none() {
+        return None;
+    }
+    let gaps = seen.windows(2).map(|pair| {
         let gap = span(&pair[1].1).0 - span(&pair[0].1).1;
         gap.max(0.0).round()
     });
     let gap = gaps.reduce(f32::min).unwrap_or_default();
-    let middle = span(&items[0].1).2;
+    let middles: Vec<f32> = seen.iter().map(|(_, area)| span(area).2).collect();
+    let is_level = !middles.is_empty() && middles.iter().all(|middle| *middle == middles[0]);
 
     let mut props = Props::from([(Property::Gap, Value::Number(gap))]);
-    if items.iter().all(|(_, area)| span(area).2 == middle) {
+    if is_level {
         props.insert(Property::CrossAlign, Value::Number(0.5));
     }
-    if outer.is_none() {
+    if let (None, Some(around)) = (&outer, around) {
         props.insert(Property::X, Value::Number(around.left.round()));
         props.insert(Property::Y, Value::Number(around.top.round()));
     }
     let id = free_name(design, flow);
-    let items: Vec<String> = items.into_iter().map(|(id, _)| id).collect();
+    let items: Vec<String> = items.into_iter().map(|(id, ..)| id).collect();
     if let Some(outer) = find(design, outer.as_deref()) {
         let first = outer.items.iter().position(|item| items.contains(item));
         outer.items.retain(|item| !items.contains(item));
@@ -101,6 +119,21 @@ pub fn group(design: &mut Design, ids: &[String], areas: &Areas, flow: Flow) -> 
         style,
     });
     Some(id)
+}
+
+/// Всё, что лежит в одном месте — в группе или прямо на панели, — по порядку.
+fn neighbours(design: &Design, home: Option<&str>) -> Vec<String> {
+    if let Some(home) = home {
+        let mut groups = design.groups.iter();
+        return groups
+            .find(|group| group.id == home)
+            .map(|group| group.items.clone())
+            .unwrap_or_default();
+    }
+    let elements = design.elements.iter().map(|element| &element.id);
+    let groups = design.groups.iter().map(|group| &group.id);
+    let free = |id: &&String| parent(design, id.as_str()).is_none();
+    elements.chain(groups).filter(free).cloned().collect()
 }
 
 fn find<'a>(design: &'a mut Design, id: Option<&str>) -> Option<&'a mut Group> {
@@ -200,6 +233,15 @@ pub fn take_out(design: &mut Design, id: &str, area: Area, view: &View) {
     if parent(design, id).is_some() {
         leave(design, id, "");
         set_place(design, id, area, view);
+    }
+}
+
+/// Вынимает элементы из их групп на панель: каждый остаётся там, где стоял.
+pub fn release(design: &mut Design, ids: &[String], areas: &Areas, view: &View) {
+    for id in ids {
+        if let Some(area) = areas.get(id) {
+            take_out(design, id, area, view);
+        }
     }
 }
 

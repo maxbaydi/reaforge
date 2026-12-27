@@ -177,3 +177,44 @@ fn the_edge_of_the_wave_follows_the_wave_and_the_clip() {
         }
     }
 }
+
+/// Насколько ряд белой клавиши отличается от ряда чёрной и насколько самая тонкая
+/// линия сетки — от ряда под ней. Меньше — редактор MIDI сливается в одно пятно.
+const ROWS_APART: f32 = 1.12;
+const GRID_APART: f32 = 1.15;
+
+#[test]
+fn the_piano_roll_is_readable_on_dark_and_light_palettes() {
+    for project in [Project::starter(), light()] {
+        let [natural, sharp] = ["midi_trackbg1", "midi_trackbg2"].map(|key| color(&project, key));
+        assert!(
+            contrast(natural, sharp) >= ROWS_APART,
+            "ряды клавиш: {}",
+            contrast(natural, sharp)
+        );
+        let grid = ["midi_grid2", "midi_grid3", "midi_grid1"].map(|key| color(&project, key));
+        for row in [natural, sharp] {
+            let [measure, beat, fine] = grid.map(|line| contrast(line, row));
+            assert!(fine >= GRID_APART, "тонкая линия сетки: {fine}");
+            assert!(measure > beat && beat > fine, "{measure} {beat} {fine}");
+        }
+        let ruler = contrast(
+            color(&project, "midi_rulerfg"),
+            color(&project, "midi_rulerbg"),
+        );
+        assert!(ruler >= 4.5, "отметки линейки: {ruler}");
+    }
+}
+
+/// Цветом нажатой клавиши REAPER проводит и линии между белыми клавишами: он
+/// серый, между белой и чёрной клавишей, а не цвет акцента.
+#[test]
+fn the_lines_between_piano_keys_are_grey() {
+    let project = Project::starter();
+    let lines = color(&project, "midi_pkey3");
+    let channels = [lines.r, lines.g, lines.b];
+    let spread = channels.iter().max().unwrap() - channels.iter().min().unwrap();
+    assert!(spread <= 8, "линии между клавишами цветные: {lines:?}");
+    let [white, black] = ["midi_pkey1", "midi_pkey2"].map(|key| luminance(color(&project, key)));
+    assert!(luminance(lines) < white && luminance(lines) > black);
+}

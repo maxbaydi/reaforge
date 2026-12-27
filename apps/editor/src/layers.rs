@@ -147,6 +147,9 @@ fn carried(drag: Option<&Drag>) -> Vec<String> {
     }
 }
 
+/// Имя ряда, которым в месте вставки названа сама панель.
+pub const PANEL: &str = "";
+
 /// Куда можно положить слои у этой строки. Последние места перекрывают первые.
 fn spots(design: &Design, row: &Row, carried: &[String]) -> Vec<Spot> {
     let is_carried = |id: &str| carried.iter().any(|known| known == id);
@@ -160,15 +163,23 @@ fn spots(design: &Design, row: &Row, carried: &[String]) -> Vec<Spot> {
         let at = others.position(|item| item == id)?;
         Some((group.id.clone(), at, others.next().is_none()))
     };
+    // Рядом со строкой самой панели слой выходит из своего ряда на панель.
+    let panel = |side, is_indent| Spot {
+        home: (PANEL.to_owned(), 0),
+        side,
+        depth: 0,
+        is_indent,
+    };
     let mut spots = Vec::new();
     let own = place(&row.id);
-    if let Some((group, at, _)) = &own {
-        spots.push(Spot {
+    match &own {
+        Some((group, at, _)) => spots.push(Spot {
             home: (group.clone(), *at),
             side: "above",
             depth: row.depth,
             is_indent: false,
-        });
+        }),
+        None => spots.push(panel("above", false)),
     }
     if row.is_group {
         spots.push(Spot {
@@ -179,7 +190,12 @@ fn spots(design: &Design, row: &Row, carried: &[String]) -> Vec<Spot> {
         });
         return spots;
     }
-    // Под последней строкой группы можно лечь и в неё, и рядом с ней.
+    if own.is_none() {
+        spots.push(panel("below", false));
+        return spots;
+    }
+    // Под последней строкой группы можно лечь и в неё, и рядом с ней, а под
+    // последней строкой ряда панели — и на саму панель.
     let mut next = own;
     let mut depth = row.depth;
     while let Some((group, at, is_last)) = next {
@@ -191,6 +207,10 @@ fn spots(design: &Design, row: &Row, carried: &[String]) -> Vec<Spot> {
             is_indent: depth < row.depth,
         });
         depth = depth.saturating_sub(1);
+        // Ряд самой панели кончился: левее него — только панель.
+        if is_last && next.is_none() {
+            spots.push(panel("below", true));
+        }
     }
     spots
 }

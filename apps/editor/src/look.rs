@@ -1,17 +1,17 @@
 //! Вкладка «Вид»: чем нарисованы выбранный элемент или кнопка окна.
 
 use art::Slot;
-use catalog::{Format, Kind, Property, Window};
+use catalog::{Format, Kind, Property, Window, window_image};
 use dioxus::prelude::*;
 use preview::Thumb;
-use project::{Drawing, Picture, Project, suits};
+use project::{Picture, Project, suits};
 
+use crate::drawings::Drawings;
 use crate::editor::editor;
 use crate::fields::{SelectField, Source};
-use crate::files;
 use crate::glyph::GlyphField;
-use crate::icon::{self, IconButton};
-use crate::inspector::kind;
+use crate::icon::{self, Icon, IconButton};
+use crate::inspector::{is_needed, kind};
 use crate::meter::MeterScale;
 use crate::more::More;
 use crate::paint::PaintField;
@@ -54,6 +54,21 @@ pub fn Look() -> Element {
         chosen,
         ..
     } = subject;
+    // У рисунка и у фона окна главное — сам рисунок, у остальных он в
+    // «Дополнительно».
+    let picture = {
+        let design = editor.design();
+        let is_picture = match &goal {
+            Some(Goal::Element(_, id)) => {
+                let mut elements = design.elements.iter();
+                elements.any(|element| element.id == *id && element.is_picture())
+            }
+            Some(Goal::Button(_)) => slots.iter().all(|slot| slot.format == Format::Backdrop),
+            None => false,
+        };
+        let first = slots.first().filter(|_| is_picture);
+        first.map(|slot| slot.image.clone())
+    };
     let selected = editor.selection.read();
     let is_frame = page == Page::Panel && selected.is_empty();
     // Открыт один вид: либо фона панели, либо выбранный в списке.
@@ -76,15 +91,24 @@ pub fn Look() -> Element {
             TrackTint {}
         }
         MeterScale {}
-        if let Some(Goal::Element(_, id)) = goal {
-            Unseen { id: id.clone() }
-            Basics { id, has_look: !chosen.is_empty() }
+        if let Some(image) = &picture {
+            Pictures { key: "{image}", slots: slots.clone() }
+        }
+        match goal {
+            Some(Goal::Element(_, id)) => rsx! {
+                Unseen { id: id.clone() }
+                Basics { id, has_look: !chosen.is_empty() }
+            },
+            Some(Goal::Button(image)) => rsx! {
+                Extra { image }
+            },
+            None => rsx! {},
         }
         More {
             if slots.len() > 1 {
                 States { slots }
             }
-            if let Some(first) = chosen.first() {
+            if let Some(first) = chosen.first().filter(|_| picture.is_none()) {
                 Pictures { key: "{first.image}", slots: chosen.clone() }
             }
             if has_looks {
@@ -99,8 +123,51 @@ pub fn Look() -> Element {
     }
 }
 
+/// О картинке, без которой REAPER обходится: чем он её заменяет и как это вернуть.
+#[component]
+fn Extra(image: String) -> Element {
+    let editor = editor();
+    let known = window_image(&image).filter(|known| known.is_extra);
+    let Some(known) = known else {
+        return rsx! {};
+    };
+    if editor.is_own(&image) {
+        return rsx! {
+            button {
+                class: "add",
+                onclick: move |_| editor.restore(std::slice::from_ref(&image)),
+                Icon { drawing: icon::RESET }
+                {t("Вернуть, как рисует REAPER", "Back to what REAPER draws")}
+            }
+        };
+    }
+    rsx! {
+        p { class: "hint",
+            match known.base {
+                Some(_) => t(
+                    "Пока вы её не поменяете, REAPER берёт такую же картинку панели или общую для всех окон.",
+                    "Until you change it, REAPER takes the same picture of a panel or the one common to all windows.",
+                ),
+                None => t(
+                    "Пока вы её не поменяете, это место REAPER рисует сам.",
+                    "Until you change it, REAPER draws this place itself.",
+                ),
+            }
+            if catalog::partners(&image).len() > 1 {
+                " "
+                {t(
+                    "Вместе с ней в тему попадут соседние состояния: по одной REAPER их не берёт.",
+                    "Its neighbours get into the theme with it: REAPER does not take them one by one.",
+                )}
+            }
+        }
+    }
+}
+
 /// Свойства, за которыми приходят чаще всего.
-const BASICS: [Property; 9] = [
+const BASICS: [Property; 11] = [
+    Property::Marks,
+    Property::MarksWidth,
     Property::Color,
     Property::Background,
     Property::Font,
@@ -132,10 +199,14 @@ pub fn Basics(
     // Свою картинку фона цвет под ней только испортил бы.
     let slots = editor.slots.read();
     let mut own = slots.iter().filter(|slot| slot.element == id);
-    let is_covered = has_look && own.any(|slot| images.contains_key(&slot.image));
+    let element = design.elements.iter().find(|element| element.id == id);
+    let own_part = element.and_then(|element| element.custom.as_ref());
+    // Рисунок цвет не закрывает, а перекрашивает.
+    let is_picture = element.is_some_and(|element| element.is_picture());
+    let is_covered = has_look && !is_picture && own.any(|slot| images.contains_key(&slot.image));
     let shown = BASICS
         .into_iter()
-        .filter(|property| kind.accepts(*property));
+        .filter(|property| kind.accepts(*property) && is_needed(kind, style, own_part, *property));
     let shown = shown.filter(|property| *property != Property::Background || !is_covered);
     let shown = shown.filter(|property| except != Some(*property));
     rsx! {
@@ -300,118 +371,6 @@ fn Tint(
     }
 }
 
-/// Кадр своего рисунка.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Shot {
-    Normal,
-    Hover,
-    Pressed,
-    Pointer,
-}
-
-impl Shot {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Normal => t("Свой рисунок", "Own picture"),
-            Self::Hover => t("Под указателем", "Hovered"),
-            Self::Pressed => t("Нажата", "Pressed"),
-            Self::Pointer => t("Указатель ручки", "Knob pointer"),
-        }
-    }
-
-    fn get(self, drawing: &Drawing) -> Option<&String> {
-        match self {
-            Self::Normal => Some(&drawing.normal),
-            Self::Hover => drawing.hover.as_ref(),
-            Self::Pressed => drawing.pressed.as_ref(),
-            Self::Pointer => drawing.pointer.as_ref(),
-        }
-    }
-
-    fn set(self, picture: &mut Picture, file: Option<String>) {
-        let drawing = picture.file.as_mut();
-        match (self, file, drawing) {
-            (Self::Normal, Some(file), _) => picture.draw(file),
-            // Без основного рисунка остальные кадры ни к чему не относятся.
-            (Self::Normal, None, _) => picture.file = None,
-            (_, _, None) => {}
-            (Self::Hover, file, Some(drawing)) => drawing.hover = file,
-            (Self::Pressed, file, Some(drawing)) => drawing.pressed = file,
-            (Self::Pointer, file, Some(drawing)) => drawing.pointer = file,
-        }
-    }
-}
-
-/// Рисунок из файла вместо вида.
-#[component]
-fn Drawings(image: String, format: Format, drawing: Option<Drawing>) -> Element {
-    let mut shots = vec![Shot::Normal];
-    if drawing.is_some() {
-        match format {
-            Format::Button => shots.extend([Shot::Hover, Shot::Pressed]),
-            Format::Knob => shots.push(Shot::Pointer),
-            _ => {}
-        }
-    }
-    rsx! {
-        for shot in shots {
-            DrawingField {
-                key: "{shot:?}",
-                image: image.clone(),
-                shot,
-                file: drawing.as_ref().and_then(|drawing| shot.get(drawing)).cloned(),
-            }
-        }
-    }
-}
-
-#[component]
-fn DrawingField(image: String, shot: Shot, file: Option<String>) -> Element {
-    let editor = editor();
-    let images = vec![image];
-    let choose = {
-        let images = images.clone();
-        move |_| {
-            let images = images.clone();
-            async move {
-                let Some((name, file)) = files::pick_picture(editor, false).await else {
-                    return;
-                };
-                editor.change(|project| {
-                    let name = project.art.add_file(&name, file);
-                    editing::change_pictures(project, &images, |picture| {
-                        shot.set(picture, Some(name.clone()));
-                    });
-                });
-            }
-        }
-    };
-    let remove = move |()| {
-        change(&images, "drawing", |picture| shot.set(picture, None));
-        editor.finish();
-    };
-    rsx! {
-        div { class: "property",
-            div { class: "field",
-                span { {shot.name()} }
-                button { class: "swatch", "aria-label": shot.name(), onclick: choose,
-                    match &file {
-                        Some(file) => file.as_str(),
-                        None => t("Выбрать…", "Choose…"),
-                    }
-                }
-            }
-            if file.is_some() {
-                IconButton {
-                    name: t("Убрать рисунок", "Remove the picture"),
-                    drawing: icon::RESET,
-                    onclick: remove,
-                }
-            }
-        }
-    }
-}
-
 /// Вид кнопок каждого окна, пока кнопка не выбрана.
 #[component]
 fn WindowSkins() -> Element {
@@ -428,7 +387,7 @@ fn WindowSkins() -> Element {
     rsx! {
         section {
             h2 { {t("Вид кнопок", "Button looks")} }
-            for window in Window::ALL {
+            for window in Window::ALL.into_iter().filter(|window| window.has_buttons()) {
                 SelectField {
                     key: "{window:?}",
                     name: signs::window(window),

@@ -34,6 +34,7 @@ impl Part {
             Self::Skin(Shape::Row(_)) => "skin-row",
             Self::Skin(Shape::Plate(_)) => "skin-plate",
             Self::Skin(Shape::Item(_)) => "skin-item",
+            Self::Skin(Shape::Scroll(_)) => "skin-scroll",
             Self::Signs(_) => "signs",
         }
     }

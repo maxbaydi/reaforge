@@ -21,6 +21,8 @@
 
   {"names": ["Три зоны", "Three zones"], "skin": {"meter": {}}},
   {"names": ["Плавный", "Smooth"], "skin": {"meter": {"smooth": true, "mid-at": 0.72, "high-at": 0.94}}},
+  {"names": ["Светодиоды", "LEDs"], "skin": {"meter": {"segment": 2, "relief": 0.3}}},
+  {"names": ["Со шкалой", "With ticks"], "skin": {"meter": {"smooth": true, "segment": 3, "ticks": true}}},
   {"names": ["Одноцветный", "Single color"], "skin": {"meter": {"low": "accent", "mid": "accent", "high": "meter-high", "mid-at": 0.7, "high-at": 0.95, "unlit": 0.1}}},
 
   {"names": ["Строка", "Row"], "skin": {"row": {}}},
@@ -35,5 +37,8 @@
   {"names": ["Прямоугольный", "Square"], "skin": {"item": {}}},
   {"names": ["Скруглённый", "Round"], "skin": {"item": {"radius": 5}}},
   {"names": ["Объёмный", "Raised"], "skin": {"item": {"radius": 5, "relief": 0.45}}},
-  {"names": ["В рамке", "Framed"], "skin": {"item": {"radius": 3, "border": "ground", "border-width": 1, "relief": 0.35}}}
+  {"names": ["В рамке", "Framed"], "skin": {"item": {"radius": 3, "border": "ground", "border-width": 1, "relief": 0.35}}},
+  {"names": ["Тонкая", "Thin"], "skin": {"scroll": {"inset": 6, "arrows": false}}},
+  {"names": ["Круглая", "Round"], "skin": {"scroll": {"radius": 6.5, "inset": 2, "relief": 0.4}}},
+  {"names": ["Прямая", "Square"], "skin": {"scroll": {"radius": 0, "inset": 0, "track": "field", "border-width": 1}}}
 ]

@@ -1,12 +1,15 @@
-"""Снимок главного окна REAPER без захвата фокуса: capture.py <pid> <файл.png>.
+"""Снимок окна REAPER без захвата фокуса: capture.py <pid> <файл.png> [окно [ширина высота]].
 
-Снимает само окно, даже если его закрывают другие. В стандартный вывод пишет
-текст консоли REAPER: туда попадают предупреждения о теме. Только Windows.
+Снимает само окно, даже если его закрывают другие: главное или первое, у которого
+такой класс или так начинается заголовок; с размером окно сначала растягивается до него.
+В стандартный вывод пишет текст консоли REAPER:
+туда попадают предупреждения о теме. Только Windows.
 """
 
 import ctypes
 import struct
 import sys
+import time
 import zlib
 from ctypes import wintypes
 
@@ -16,6 +19,9 @@ CONSOLE_TEXT_CLASS = "Edit"
 RENDER_FULL_CONTENT = 2
 WM_GETTEXT = 0x000D
 WM_GETTEXTLENGTH = 0x000E
+# Размер меняется без сдвига окна, смены порядка окон и фокуса.
+SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE = 0x0002, 0x0004, 0x0010
+REPAINT_SECONDS = 0.6
 
 user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
 user32.SetProcessDPIAware()
@@ -55,11 +61,13 @@ def windows(pid):
     return found
 
 
-def main_window(pid):
-    for window in windows(pid):
-        if class_name(window) == MAIN_WINDOW_CLASS:
+def window_of(pid, name):
+    shown = [window for window in windows(pid) if user32.IsWindowVisible(window)]
+    for window in shown:
+        if class_name(window) == name or text(window).startswith(name):
             return window
-    sys.exit("главное окно REAPER не найдено")
+    others = ", ".join(repr(text(window)) for window in shown)
+    sys.exit(f"окно REAPER «{name}» не найдено, есть: {others}")
 
 
 def console(pid):
@@ -75,6 +83,11 @@ def console(pid):
         if text(window) == CONSOLE_TITLE:
             user32.EnumChildWindows(window, callback(visit), 0)
     return "\n".join(parts)
+
+
+def resize(window, width, height):
+    user32.SetWindowPos(window, None, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE)
+    time.sleep(REPAINT_SECONDS)
 
 
 def pixels(window):
@@ -107,8 +120,13 @@ def png(width, height, bgrx):
 
 
 if __name__ == "__main__":
+    sys.stderr.reconfigure(encoding="utf-8")
     process = int(sys.argv[1])
+    kind = sys.argv[3] if len(sys.argv) > 3 else MAIN_WINDOW_CLASS
+    window = window_of(process, kind)
+    if len(sys.argv) > 5:
+        resize(window, int(sys.argv[4]), int(sys.argv[5]))
     with open(sys.argv[2], "wb") as output:
-        output.write(png(*pixels(main_window(process))))
+        output.write(png(*pixels(window)))
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     print(console(process))

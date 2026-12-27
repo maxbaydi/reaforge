@@ -189,6 +189,11 @@ fn the_studio_theme_never_overlaps() {
     never_overlaps(&library::studio());
 }
 
+#[test]
+fn the_cube_theme_never_overlaps() {
+    never_overlaps(&library::cube());
+}
+
 /// Первая накладка среди элементов, которые не служат фоном.
 fn clash(pieces: &[Piece], state: &State, scale: Scale) -> Option<String> {
     let (width, height) = (state.width * scale.factor(), state.height * scale.factor());

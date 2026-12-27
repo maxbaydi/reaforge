@@ -2,13 +2,15 @@
 
 use std::collections::BTreeSet;
 
-use catalog::{Axis, Flag, Format, Image, Kind, Panel};
+use catalog::{Flag, Format, Image, Kind, Panel};
 use dioxus::prelude::*;
 use project::Scale;
 use theme_io::Font;
 
 use crate::digits::{self, Mark};
+use crate::dye::Dye;
 use crate::gallery::{Shot, position};
+use crate::images::Cover;
 use crate::sample::Who;
 use crate::{Gallery, Piece, Rgba, Rows, sample, status};
 
@@ -20,8 +22,6 @@ pub const STYLE: &str = include_str!("view.css");
 const QUIET: [f32; 2] = [34.0, 41.0];
 /// Полоска перегрузки у края индикатора, в пикселях.
 const CLIP_LENGTH: f32 = 6.0;
-/// До какой длины растянут образец картинки без своего размера.
-const STRETCHED: f32 = 28.0;
 
 /// Панель темы в пикселях экрана выбранного масштаба.
 #[component]
@@ -58,73 +58,35 @@ pub fn PanelView(
                     armed,
                     who,
                 }
-            }
-        }
-    }
-}
-
-/// Одна картинка темы. Пока показа с этой картинкой нет, места не занимает.
-#[component]
-pub fn Thumb(image: String, gallery: Gallery) -> Element {
-    let Some(shot) = gallery.shot(&image) else {
-        return rsx! {};
-    };
-    let kind = match shot.format {
-        Format::Button => "rf-states",
-        Format::Strip(_) => "rf-strip",
-        _ => "",
-    };
-    // Картинка, которую REAPER растягивает, в своём размере почти не видна.
-    let (width, height) = match shot.format {
-        Format::Groove(Axis::Horizontal) | Format::Row => (STRETCHED, shot.height),
-        Format::Groove(Axis::Vertical) => (shot.width, STRETCHED),
-        Format::Backdrop | Format::Item | Format::Well => (STRETCHED, STRETCHED / 2.0),
-        _ => (shot.width, shot.height),
-    };
-    rsx! {
-        i {
-            class: "rf-picture rf-image {kind} {shot.class}",
-            style: "width:{width}px;height:{height}px",
-        }
-    }
-}
-
-/// Полоса прокрутки во всё отведённое место. Картинка темы порезана так же, как
-/// её режет REAPER: стрелки, полоса, ползунок с неподвижными концами, «плюс» и
-/// «минус».
-#[component]
-pub fn ScrollBar(gallery: Gallery, vertical: bool) -> Element {
-    let Some(shot) = gallery.shot(catalog::SCROLLBAR) else {
-        return rsx! {};
-    };
-    let (axis, back, forth) = match vertical {
-        false => ("across", "left", "right"),
-        true => ("along", "up", "down"),
-    };
-    rsx! {
-        div { class: "rf-scroll {axis} {shot.class}",
-            i { class: back }
-            div { class: "track",
-                div { class: "thumb",
-                    i { class: "first" }
-                    i { class: "body" }
-                    i { class: "last" }
+                for mark in piece.marks.iter() {
+                    {mark_view(mark, &fonts, factor)}
                 }
             }
-            i { class: forth }
-            i { class: "plus" }
-            i { class: "minus" }
         }
     }
 }
 
-/// Картинка, растянутая на всё место под ней.
-#[component]
-pub fn Cover(image: String, gallery: Gallery) -> Element {
-    let shot = gallery.shot(&image);
-    let class = shot.map(|shot| shot.class.clone()).unwrap_or_default();
+/// Цифра шкалы рядом с индикатором. Это не элемент проекта: щелчок проходит
+/// сквозь неё.
+fn mark_view(mark: &Piece, fonts: &[Font], factor: f32) -> Element {
+    let area = mark.area;
+    let (width, height) = (area.right - area.left, area.bottom - area.top);
+    let mut style = format!(
+        "left:{}px;top:{}px;width:{width}px;height:{height}px",
+        area.left, area.top
+    );
+    if let Some(ink) = mark.ink {
+        style.push_str(&format!(";color:{}", css(ink)));
+    }
+    style.push_str(&text_style(mark, fonts, factor));
     rsx! {
-        i { class: "rf-image {class}" }
+        div {
+            key: "{mark.id}",
+            class: "rf-piece rf-text rf-mark",
+            "data-mark": "{mark.id}",
+            style,
+            span { {mark.caption.clone()} }
+        }
     }
 }
 
@@ -217,8 +179,29 @@ fn PieceView(
             "data-id": "{piece.id}",
             "data-image": piece.image.clone(),
             style,
+            if let Some(image) = gallery.under(panel, &piece.id) {
+                Cover { image, gallery: gallery.clone() }
+            }
+            if let Some(color) = piece.dye {
+                {dye_view(color)}
+            }
             {content}
         }
+    }
+}
+
+/// Подкраска рисунка: меняет всё, что нарисовано под ней.
+fn dye_view(color: Rgba) -> Element {
+    // Одинаковым цветам хватает одного правила, поэтому имя — сам цвет.
+    let [red, green, blue, alpha] = color;
+    let id = format!("rf-dye-{red:02x}{green:02x}{blue:02x}{alpha:02x}");
+    rsx! {
+        svg { class: "rf-dye-rule", width: "0", height: "0",
+            filter { id: "{id}", "color-interpolation-filters": "sRGB",
+                feColorMatrix { r#type: "matrix", values: Dye::new(color).matrix() }
+            }
+        }
+        i { class: "rf-dye", style: "backdrop-filter:url(#{id})" }
     }
 }
 
@@ -281,12 +264,22 @@ impl Parts<'_> {
                     (self.size.1 - shot.height) / 2.0,
                 ),
             };
+            let (x, y) = (x.floor(), y.floor());
+            // Заливка тянется за движком далеко за начало хода. В REAPER лишнее
+            // закрывают накладки темы, а здесь оно обрезано у края фейдера. Тень
+            // выступает с обеих сторон одинаково, и её обрезать не нужно.
+            let (hidden, has_fill) = match self.is_vertical() {
+                true => (y + shot.height - self.size.1, edge.bottom > edge.top),
+                false => (-x, edge.left > edge.right),
+            };
+            let clip = match (has_fill && hidden > 0.0, self.is_vertical()) {
+                (false, _) => String::new(),
+                (true, true) => format!(";clip-path:inset(0 0 {hidden}px 0)"),
+                (true, false) => format!(";clip-path:inset(0 0 0 {hidden}px)"),
+            };
             let place = format!(
-                "left:{}px;top:{}px;width:{}px;height:{}px",
-                x.floor(),
-                y.floor(),
-                shot.width,
-                shot.height
+                "left:{x}px;top:{y}px;width:{}px;height:{}px{clip}",
+                shot.width, shot.height
             );
             (shot.class.as_str(), place)
         });
@@ -302,6 +295,7 @@ impl Parts<'_> {
         let class = |shot: Option<&Shot>| shot.map_or("", |shot| shot.class.as_str()).to_owned();
         let clip = class(self.turned("clip"));
         let strip = class(self.turned("strip"));
+        let overlay = class(self.shot("overlay"));
         let direction = if self.is_vertical() {
             "along"
         } else {
@@ -329,6 +323,7 @@ impl Parts<'_> {
                     }
                 }
             }
+            div { class: "rf-over rf-image {overlay}" }
             if let Some(numbers) = numbers {
                 div { class: "rf-scale", "data-master": "{is_master}",
                     b { {sample::PEAK} }

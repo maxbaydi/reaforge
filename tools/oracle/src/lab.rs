@@ -6,7 +6,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
-use bridge::{ARCHIVE_EXTENSION, Bridge, ReaperProcess, ThemeFiles, archive, install};
+use bridge::{ARCHIVE_EXTENSION, Bridge, ReaperProcess, Step, ThemeFiles, archive, install};
 use catalog::Panel;
 use walter::Area;
 
@@ -96,11 +96,25 @@ impl Lab {
         self.root.join("profile")
     }
 
+    /// Мост редактора к проверочному REAPER.
+    fn bridge(&self) -> Outcome<Bridge<ReaperProcess>> {
+        let reaper = ReaperProcess::with_settings(self.profile().join(SETTINGS));
+        Ok(Bridge::new(
+            reaper,
+            &self.root.join("bridge"),
+            ANSWER_TIMEOUT,
+        )?)
+    }
+
+    /// Меняет настройки вида REAPER тем же путём, что и редактор. Возвращает
+    /// шаги, которые вернут прежние.
+    pub fn set_view(&self, steps: &[Step]) -> Outcome<Vec<Step>> {
+        Ok(self.bridge()?.set_view(steps)?)
+    }
+
     /// Проверяет, что проверочный REAPER отвечает мосту редактора.
     pub fn check_bridge(&self) -> Outcome<()> {
-        let reaper = ReaperProcess::with_settings(self.profile().join(SETTINGS));
-        let bridge = Bridge::new(reaper, &self.root.join("bridge"), ANSWER_TIMEOUT)?;
-        let info = bridge.info()?;
+        let info = self.bridge()?.info()?;
         if info.resources != self.profile() {
             return Err(format!("ответил другой REAPER: {info:?}").into());
         }
@@ -214,14 +228,28 @@ impl Lab {
             .collect()
     }
 
-    /// Снимок окна и строки, которые REAPER вывел в консоль.
+    /// Снимок главного окна и строки, которые REAPER вывел в консоль.
     pub fn capture(&self, name: &str) -> Outcome<(Picture, Vec<String>)> {
+        self.capture_window(name, None)
+    }
+
+    /// Снимок окна с этим классом или началом заголовка; `None` — главное окно. С
+    /// размером окно сначала растягивается до него.
+    pub fn capture_window(
+        &self,
+        name: &str,
+        window: Option<(&str, Option<(u32, u32)>)>,
+    ) -> Outcome<(Picture, Vec<String>)> {
         thread::sleep(REPAINT);
         let path = self.root.join(format!("{name}.png"));
+        let size = window.and_then(|(_, size)| size);
+        let size = size.map(|(width, height)| [width.to_string(), height.to_string()]);
         let output = Command::new("python")
             .arg(CAPTURE)
             .arg(self.process.id().to_string())
             .arg(&path)
+            .args(window.map(|(window, _)| window))
+            .args(size.into_iter().flatten())
             .output()?;
         if !output.status.success() {
             let reason = String::from_utf8_lossy(&output.stderr);

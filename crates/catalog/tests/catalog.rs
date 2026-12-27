@@ -3,7 +3,8 @@
 use std::collections::HashSet;
 
 use catalog::{
-    Element, Flag, Kind, Operator, Panel, Property, Unit, element, elements, frame, kind, name,
+    Element, Flag, Format, Kind, Operator, Panel, Property, SCROLLBAR, Unit, Window, element,
+    elements, frame, kind, name, window_images,
 };
 
 fn find(panel: Panel, id: &str) -> &'static Element {
@@ -273,4 +274,35 @@ fn names_in_files_are_stable() {
         serde_json::to_string(&names).unwrap(),
         r#"["anchor-left","master-track","colored"]"#
     );
+}
+
+#[test]
+fn every_picture_outside_the_panels_is_known_once() {
+    let mut names: Vec<&str> = window_images().map(|known| known.name).collect();
+    names.sort_unstable();
+    let repeated = names.windows(2).find(|pair| pair[0] == pair[1]);
+    assert_eq!(repeated, None);
+    for window in Window::ALL {
+        let mut own = window_images().filter(|known| known.window == window);
+        assert!(own.next().is_some(), "{window:?}: картинок нет");
+    }
+}
+
+#[test]
+fn a_picture_may_repeat_only_a_known_one_of_the_same_kind() {
+    let panels = Panel::ALL.into_iter().flat_map(|panel| {
+        let elements = catalog::elements(panel);
+        elements.flat_map(|element| {
+            let images = element.images.iter();
+            images.map(|image| (image.name, image.format(element.kind)))
+        })
+    });
+    let mut known: Vec<_> = panels.collect();
+    known.push((SCROLLBAR, Some(Format::Scrollbar)));
+    let extras = window_images().filter(|image| image.is_extra);
+    for (image, base) in extras.filter_map(|image| Some((image, image.base?))) {
+        let found = known.iter().find(|(name, _)| *name == base);
+        let format = found.and_then(|(_, format)| *format);
+        assert_eq!(format, Some(image.format), "{}: {base}", image.name);
+    }
 }

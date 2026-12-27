@@ -8,7 +8,7 @@ use dioxus::prelude::*;
 use crate::midi::{
     BARS, BEATS, CURSOR, FIRST_BAR, NOTES, SELECTION, STEPS, STEPS_IN_BEAT, State, is_sharp,
 };
-use crate::mock::Spot;
+use crate::spot::Spot;
 use crate::staff::{
     CLEF, CURSOR_TOP, END, FLAG_TOP, HALF_BAR, HEAD, HEAD_SHIFT, HEIGHT, LEDGER, LEFT, LINES,
     METER, Rest, SPACE, STEM, STEPS_IN_BAR, Staff, WIDTH, across, all_rests, degree, head, tall,

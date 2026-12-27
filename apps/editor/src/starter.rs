@@ -1,4 +1,4 @@
-//! Готовые темы — шаблон, «Атриум» и «Студия» — на языке пользователя.
+//! Готовые темы — шаблон, «Атриум», «Студия» и «Куб» — на языке пользователя.
 //!
 //! Имена групп, макетов, видов и параметров видны в окне, а макеты и параметры —
 //! ещё и в самом REAPER, поэтому они переводятся сразу.
@@ -9,14 +9,27 @@ use project::Project;
 
 use crate::text::t;
 
-const ENGLISH: [(&str, &str); 29] = [
+const ENGLISH: [(&str, &str); 59] = [
     ("Без рамки", "Borderless"),
+    ("Белая клавиша", "White key"),
+    ("Блок: слева сверху", "Block: top left"),
+    ("Блок: слева снизу", "Block: bottom left"),
+    ("Блок: снизу", "Block: bottom"),
+    ("Блок: справа сверху", "Block: top right"),
+    ("Блок: справа снизу", "Block: bottom right"),
+    ("Вкладка", "Tab"),
+    ("Вход", "Input row"),
     ("Громкость", "Volume row"),
     ("Запись", "Recording row"),
     ("Значение", "Value"),
+    ("Значки", "Icons"),
     ("Индикатор", "Meter"),
     ("Клип", "Clip"),
     ("Кнопка", "Button"),
+    ("Кнопка в середине", "Middle button"),
+    ("Кнопка с буквой", "Letter button"),
+    ("Кнопка слева", "Left button"),
+    ("Кнопка справа", "Right button"),
     ("Кнопки", "Buttons"),
     ("Компактный", "Compact"),
     (
@@ -25,11 +38,22 @@ const ENGLISH: [(&str, &str); 29] = [
     ),
     ("Лента", "Strip"),
     ("Маршрут", "Routing row"),
+    ("Маршруты", "Routes"),
+    ("Метка", "Mark"),
+    ("Мьют и соло", "Mute and solo"),
     ("Название", "Title row"),
+    ("Ниже", "Below"),
+    ("Номер", "Number row"),
+    ("Открытая вкладка", "Open tab"),
     ("Панель", "Panel"),
     ("Панорама", "Pan row"),
+    ("Поле", "Field"),
+    ("Поле панорамы", "Pan field"),
     ("Ползунок", "Slider"),
     ("Полоса", "Channel strip"),
+    ("Полоса громкости", "Volume bar"),
+    ("Поля", "Fields"),
+    ("Прокрутка", "Scrollbar"),
     ("Прочее", "Other"),
     ("Ручка", "Knob"),
     ("Строка", "Row"),
@@ -37,16 +61,23 @@ const ENGLISH: [(&str, &str); 29] = [
     ("Темп", "Tempo row"),
     ("Тонкий фейдер", "Thin fader"),
     ("Транспорт", "Transport"),
+    ("Трек", "Track"),
     ("Тулбар", "Toolbar"),
+    ("Тёмная кнопка", "Dark button"),
     ("Узкий", "Narrow"),
     ("Уровень", "Level row"),
+    ("Фаза и эффекты", "Phase and effects"),
     ("Фейдер", "Fader"),
+    ("Фейдер микшера", "Mixer fader"),
+    ("Фон тулбара", "Toolbar background"),
+    ("Чёрная клавиша", "Black key"),
     ("Экран", "Display"),
 ];
 /// Имена самих тем.
 const STARTER: &str = "New theme";
 const SHOWCASE: &str = "Atrium";
 const STUDIO: &str = "Studio";
+const CUBE: &str = "Cube";
 
 pub fn starter() -> Project {
     let project = Project::starter();
@@ -61,6 +92,11 @@ pub fn showcase() -> Project {
 pub fn studio() -> Project {
     let project = library::studio();
     t::<fn(Project) -> Project>(identity, |project| english(project, STUDIO))(project)
+}
+
+pub fn cube() -> Project {
+    let project = library::cube();
+    t::<fn(Project) -> Project>(identity, |project| english(project, CUBE))(project)
 }
 
 fn english(mut project: Project, name: &str) -> Project {
@@ -89,6 +125,7 @@ mod tests {
         check(Project::starter());
         check(library::showcase());
         check(library::studio());
+        check(library::cube());
     }
 
     fn check(russian: Project) {

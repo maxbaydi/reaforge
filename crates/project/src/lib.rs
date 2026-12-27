@@ -13,11 +13,12 @@ mod history;
 mod model;
 mod names;
 mod palette;
+mod reaper;
 mod scale;
 mod skin;
 mod value;
 
-pub use art::{Art, Credit, Drawing, Glyph, Icon, ParseGlyphError, Picture};
+pub use art::{Art, Credit, Drawing, Fit, Glyph, Icon, ParseGlyphError, Picture, Ready};
 pub use asset::{File, FontFile, ParseFileError, ParseFontError};
 pub use check::{Fault, Problem, suits};
 pub use colors::{Area, Blend, ColorKey, Source, color_key, color_keys};
@@ -30,6 +31,7 @@ pub use model::{
 pub use palette::{Palette, Role};
 pub use scale::Scale;
 pub use skin::{
-    ButtonSkin, FaderSkin, ItemSkin, KnobSkin, MeterSkin, PlateSkin, RowSkin, Shape, Skin, SkinKind,
+    ButtonSkin, FaderSkin, ItemSkin, KnobSkin, MeterSkin, PlateSkin, RowSkin, ScrollSkin, Shape,
+    Skin, SkinKind,
 };
 pub use value::{Paint, ParsePaintError, Value};

@@ -107,6 +107,28 @@ pub fn outline(channels: &[Vec<Peak>]) -> String {
     path
 }
 
+/// Контур выпрямленной волны, как REAPER рисует её с «Rectify peaks»: каждый
+/// канал растёт от своей нижней линии на всю высоту канала.
+pub fn rectified(channels: &[Vec<Peak>]) -> String {
+    let height = HEIGHT / channels.len() as f32;
+    let mut path = String::new();
+    for (index, channel) in channels.iter().enumerate() {
+        if channel.is_empty() {
+            continue;
+        }
+        let bottom = height * (index + 1) as f32;
+        let end = channel.len();
+        // Запись в строку не бывает неудачной.
+        let _ = write!(path, "M0 {bottom:.1}");
+        for (column, peak) in channel.iter().enumerate() {
+            let level = peak.up.max(peak.down);
+            let _ = write!(path, "L{column}.5 {:.1}", bottom - level * height);
+        }
+        let _ = write!(path, "L{end} {bottom:.1}Z");
+    }
+    path
+}
+
 impl Voice {
     fn channels(self) -> u32 {
         match self {

@@ -30,7 +30,7 @@ const NONE: Range = (0.0, 0.0, 0.0);
 const PIXELS: Range = (0.0, 20.0, 0.5);
 const THIN: Range = (0.0, 6.0, 0.1);
 const SHARE: Range = (0.0, 1.0, 0.01);
-const TIMES: Range = (0.3, 4.0, 0.1);
+const TIMES: Range = (0.1, 4.0, 0.05);
 
 macro_rules! settings {
     ($kind:ident: $($slot:ident $field:ident $range:ident $russian:literal $english:literal,)*) => {
@@ -65,6 +65,10 @@ fn settings_of(shape: &Shape) -> (Vec<Setting>, usize) {
                 Number hover SHARE "Светлее под указателем" "Hover light",
                 Number press SHARE "Темнее при нажатии" "Press shade",
                 Flag lit_face NONE "Включённая светится целиком" "Lit when on",
+                Flag flat_left NONE "Не скруглять слева" "Square left side",
+                Flag flat_right NONE "Не скруглять справа" "Square right side",
+                Flag flat_top NONE "Не скруглять сверху" "Square top side",
+                Flag flat_bottom NONE "Не скруглять снизу" "Square bottom side",
             },
             4,
         ),
@@ -80,6 +84,9 @@ fn settings_of(shape: &Shape) -> (Vec<Setting>, usize) {
                 Paint mark NONE "Черта" "Mark",
                 Number relief SHARE "Объём" "Relief",
                 Number shadow THIN "Тень" "Shadow",
+                Flag filled NONE "Заливка до движка" "Fill up to the thumb",
+                Paint fill NONE "Цвет заливки" "Fill color",
+                Number fill_width SHARE "Ширина заливки" "Fill width",
             },
             4,
         ),
@@ -101,14 +108,19 @@ fn settings_of(shape: &Shape) -> (Vec<Setting>, usize) {
                 Paint low NONE "Тихо" "Low",
                 Paint mid NONE "Средне" "Middle",
                 Paint high NONE "Громко" "High",
+                Number segment PIXELS "Сегменты" "Segments",
+                Flag ticks NONE "Деления" "Ticks",
                 Flag smooth NONE "Плавный переход" "Smooth transition",
                 Number mid_at SHARE "Начало средней зоны" "Middle zone start",
                 Number high_at SHARE "Начало громкой зоны" "High zone start",
                 Paint background NONE "Фон" "Background",
                 Number unlit SHARE "Яркость погасшей части" "Unlit brightness",
                 Paint armed NONE "Оттенок при записи" "Tint when armed",
+                Number segment_gap THIN "Просвет сегментов" "Segment gap",
+                Paint tick NONE "Цвет делений" "Tick color",
+                Number relief SHARE "Объём" "Relief",
             },
-            4,
+            5,
         ),
         Shape::Row(_) => (
             settings! { Row:
@@ -142,8 +154,23 @@ fn settings_of(shape: &Shape) -> (Vec<Setting>, usize) {
                 Number border_width THIN "Толщина рамки" "Border width",
                 Number relief SHARE "Объём" "Relief",
                 Paint selected NONE "Рамка выделенного" "Selected border",
+                Number selected_light SHARE "Осветление выделенного" "Selected lightening",
             },
             4,
+        ),
+        Shape::Scroll(_) => (
+            settings! { Scroll:
+                Paint thumb NONE "Ползунок" "Thumb",
+                Paint track NONE "Дорожка" "Track",
+                Number radius PIXELS "Скругление" "Corner radius",
+                Number inset PIXELS "Отступ от края" "Inset",
+                Flag arrows NONE "Стрелки" "Arrows",
+                Paint ink NONE "Цвет стрелок" "Arrow color",
+                Paint border NONE "Рамка" "Border",
+                Number border_width THIN "Толщина рамки" "Border width",
+                Number relief SHARE "Объём" "Relief",
+            },
+            5,
         ),
     }
 }
@@ -154,10 +181,11 @@ fn quick_of(shape: &Shape) -> &'static [&'static str] {
         Shape::Button(_) => &["radius", "glyph_size", "relief", "shadow", "ink"],
         Shape::Fader(_) => &["groove", "radius", "thumb_size", "relief", "shadow"],
         Shape::Knob(_) => &["pointer", "lit", "arc", "relief"],
-        Shape::Meter(_) => &["mid", "high", "smooth"],
+        Shape::Meter(_) => &["mid", "high", "segment", "ticks", "smooth"],
         Shape::Row(_) => &["empty", "radius", "gap"],
         Shape::Plate(_) => &["radius", "inset", "border", "relief"],
         Shape::Item(_) => &["radius", "gap", "relief", "border"],
+        Shape::Scroll(_) => &["track", "radius", "inset", "arrows"],
     }
 }
 
@@ -167,6 +195,7 @@ fn show_border(shape: &mut Shape) {
         Shape::Button(skin) => &mut skin.border_width,
         Shape::Plate(skin) => &mut skin.border_width,
         Shape::Item(skin) => &mut skin.border_width,
+        Shape::Scroll(skin) => &mut skin.border_width,
         Shape::Fader(_) | Shape::Knob(_) | Shape::Meter(_) | Shape::Row(_) => return,
     };
     if *width == 0.0 {

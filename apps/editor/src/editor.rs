@@ -9,13 +9,15 @@ use dioxus::prelude::*;
 use editing::{Areas, New, View};
 use library::Item;
 use preview::{Gallery, Piece};
-use project::{Area, Design, Flow, FontFile, Palette, Project, Props, Value, color_key};
+use project::{Area, Design, Flow, FontFile, Palette, Project, Props, Value};
 use theme_io::Font;
 
+use crate::crop::Crop;
 use crate::document::Document;
 use crate::drag::{Action, Drag, Point, ancestors, covers};
 use crate::files::Question;
 use crate::menu::Menu;
+use crate::overlay::Overlay;
 use crate::scene::{Built, Scene, own_slots, use_scene};
 use crate::settings;
 use crate::snapshot::Snapshot;
@@ -74,8 +76,16 @@ pub struct Editor {
     pub reveal: Signal<bool>,
     /// Просьба открыть выбор иконки во вкладке «Вид».
     pub wants_signs: Signal<bool>,
-    /// Снимок, с которого берут цвета.
+    /// Снимок программы-образца: с него берут цвета, он же — эталон над холстом.
     pub snapshot: Signal<Option<Snapshot>>,
+    /// Стоит ли эталон над холстом.
+    pub reference: Signal<bool>,
+    /// Увеличение эталона; `None` — вписан по ширине.
+    pub zoom: Signal<Option<f64>>,
+    /// Эталон, наложенный на холст.
+    pub overlay: Signal<Option<Overlay>>,
+    /// Элемент, для которого на эталоне ждут обводки.
+    pub crop: Signal<Option<Crop>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -94,6 +104,8 @@ pub struct Search {
     pub text: String,
     /// Ключ, выбранный на образце.
     pub key: Option<&'static str>,
+    /// Картинка, которой в этом месте можно заменить цвет.
+    pub picture: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -145,6 +157,7 @@ pub fn use_editor(open: impl FnOnce() -> Document) -> Editor {
             area: Area::Items,
             text: String::new(),
             key: None,
+            picture: None,
         }),
         finder: use_signal(|| None),
         menu: use_signal(|| None),
@@ -153,7 +166,11 @@ pub fn use_editor(open: impl FnOnce() -> Document) -> Editor {
         advanced: use_signal(|| settings::load().advanced),
         reveal: use_signal(|| false),
         wants_signs: use_signal(|| false),
-        snapshot: use_signal(|| None),
+        snapshot: use_signal(Snapshot::remembered),
+        reference: use_signal(|| settings::load().reference.is_some()),
+        zoom: use_signal(|| None),
+        overlay: use_signal(|| None),
+        crop: use_signal(|| None),
     };
     use_context_provider(|| editor)
 }
@@ -233,54 +250,6 @@ impl Editor {
         self.select(Vec::new());
     }
 
-    /// Открывает панель для правки, не меняя холст.
-    pub fn focus(mut self, panel: Panel, example: usize) {
-        let (page, known, is_open) = {
-            let stage = self.stage.peek();
-            (stage.page, stage.panel, stage.is_open(panel, example))
-        };
-        if is_open {
-            return;
-        }
-        self.stage.write().open(panel, example);
-        // На другом треке выбран тот же элемент, на другой панели — ничего.
-        if (page, known) != (Page::Panel, panel) {
-            self.select(Vec::new());
-        }
-        if page == Page::Colors && *self.tab.peek() == Tab::Properties {
-            self.tab.set(Tab::Look);
-        }
-    }
-
-    /// Открывает для правки кнопки или цвета окон.
-    pub fn focus_page(mut self, page: Page) {
-        if self.stage.peek().page != page {
-            self.stage.write().page = page;
-            self.select(Vec::new());
-        }
-        self.tab.set(match page {
-            Page::Colors => Tab::Properties,
-            Page::Panel | Page::Buttons => Tab::Look,
-        });
-    }
-
-    /// Выбирает кнопку вне панелей.
-    pub fn focus_button(mut self, image: &str) {
-        self.focus_page(Page::Buttons);
-        self.picture.set(Some(image.to_owned()));
-    }
-
-    /// Выбирает цвет окон.
-    pub fn focus_color(mut self, key: &'static str) {
-        self.focus_page(Page::Colors);
-        let mut search = self.search.write();
-        search.text.clear();
-        search.key = Some(key);
-        if let Some(known) = color_key(key) {
-            search.area = known.area;
-        }
-    }
-
     /// Окно программы изменило ширину холста.
     pub fn measure(mut self, room: f32) {
         let room = room.floor();
@@ -311,7 +280,10 @@ impl Editor {
     /// Правка показанной панели отдельным шагом отмены.
     pub fn change_design(self, change: impl FnOnce(&mut Design)) {
         let panel = self.stage.peek().panel;
-        self.change(|project| change(project.panels.entry(panel).or_default()));
+        self.change(|project| {
+            change(project.panels.entry(panel).or_default());
+            project.tidy_images();
+        });
     }
 
     /// Правка, которая продолжается, пока не вызван [`finish`](Self::finish):
@@ -386,8 +358,10 @@ impl Editor {
     pub fn duplicate_selected(self) {
         let ids = self.selection.peek().clone();
         let mut copies = Vec::new();
-        self.change_design(|design| {
-            copies.extend(ids.iter().filter_map(|id| editing::duplicate(design, id)));
+        let panel = self.stage.peek().panel;
+        self.change(|project| {
+            let made = ids.iter().map(|id| editing::copy(project, panel, id));
+            copies.extend(made.flatten());
         });
         if !copies.is_empty() {
             self.select(copies);

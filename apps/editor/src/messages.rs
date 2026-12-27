@@ -86,6 +86,18 @@ fn fault(fault: &Fault) -> String {
             format!("{} «{name}»", t("уже в другой группе:", "already in another group:"))
         }
         Fault::GroupLoop => t("группа вложена сама в себя", "the group contains itself").into(),
+        Fault::UnknownViewChoice(choice) => format!(
+            "{} «{choice}»",
+            t(
+                "у этой настройки REAPER нет значения",
+                "this REAPER setting has no value"
+            )
+        ),
+        Fault::BadPictureScale => t(
+            "масштаб готовой картинки должен быть больше нуля",
+            "the scale of a ready picture must be above zero",
+        )
+        .into(),
         Fault::BadParameter => t(
             "имя параметра — латинские буквы, цифры и «_», не занятое REAPER; границы — по порядку",
             "a parameter name takes Latin letters, digits and “_” and must not be used by REAPER; limits must be in order",

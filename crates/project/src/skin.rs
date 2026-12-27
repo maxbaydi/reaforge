@@ -25,6 +25,7 @@ pub enum Shape {
     Row(RowSkin),
     Plate(PlateSkin),
     Item(ItemSkin),
+    Scroll(ScrollSkin),
 }
 
 /// Вид одного рода.
@@ -71,18 +72,20 @@ impl Shape {
             Self::Row(skin) => Some(&mut skin.on),
             Self::Plate(skin) => Some(&mut skin.face),
             Self::Item(_) => None,
+            Self::Scroll(skin) => Some(&mut skin.thumb),
         }
     }
 }
 
 skin_kind! {
     ButtonSkin is Button with face, ink, border;
-    FaderSkin is Fader with groove, thumb, border, mark;
+    FaderSkin is Fader with groove, thumb, border, mark, fill;
     KnobSkin is Knob with body, border, pointer, lit, unlit;
     MeterSkin is Meter with low, mid, high, background, armed;
     RowSkin is Row with on, bypass, offline, empty;
     PlateSkin is Plate with face, border;
     ItemSkin is Item with border, selected;
+    ScrollSkin is Scroll with track, thumb, ink, border;
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -108,6 +111,12 @@ pub struct ButtonSkin {
     pub press: f32,
     /// Включённая кнопка светится целиком. Иначе цвет меняет только знак.
     pub lit_face: bool,
+    /// Стороны, к которым вплотную примыкает соседняя кнопка: углы у них не
+    /// скругляются, и кнопки читаются как одна группа.
+    pub flat_left: bool,
+    pub flat_right: bool,
+    pub flat_top: bool,
+    pub flat_bottom: bool,
 }
 
 impl Default for ButtonSkin {
@@ -126,6 +135,10 @@ impl Default for ButtonSkin {
             hover: 0.12,
             press: 0.2,
             lit_face: true,
+            flat_left: false,
+            flat_right: false,
+            flat_top: false,
+            flat_bottom: false,
         }
     }
 }
@@ -147,6 +160,11 @@ pub struct FaderSkin {
     pub mark: Paint,
     pub relief: f32,
     pub shadow: f32,
+    /// От начала хода до движка тянется полоса.
+    pub filled: bool,
+    pub fill: Paint,
+    /// Толщина полосы от ширины фейдера, но не шире движка. Ноль — с движок.
+    pub fill_width: f32,
 }
 
 impl Default for FaderSkin {
@@ -162,6 +180,9 @@ impl Default for FaderSkin {
             mark: Paint::role(Role::Line),
             relief: 0.5,
             shadow: 2.0,
+            filled: false,
+            fill: Paint::role(Role::Accent),
+            fill_width: 0.0,
         }
     }
 }
@@ -213,6 +234,14 @@ pub struct MeterSkin {
     pub unlit: f32,
     /// Оттенок погасшей части, когда у трека включена запись.
     pub armed: Paint,
+    /// Длина сегмента. Ноль — полоса сплошная.
+    pub segment: f32,
+    pub segment_gap: f32,
+    /// Деления на уровнях шкалы.
+    pub ticks: bool,
+    pub tick: Paint,
+    /// Выпуклость каждого канала.
+    pub relief: f32,
 }
 
 impl Default for MeterSkin {
@@ -227,6 +256,11 @@ impl Default for MeterSkin {
             background: Paint::role(Role::Field),
             unlit: 0.16,
             armed: Paint::role(Role::Record),
+            segment: 0.0,
+            segment_gap: 1.0,
+            ticks: false,
+            tick: Paint::role(Role::TextQuiet),
+            relief: 0.0,
         }
     }
 }
@@ -317,6 +351,8 @@ pub struct ItemSkin {
     pub border_width: f32,
     /// Рамка выделенного клипа.
     pub selected: Paint,
+    /// Насколько выделенный клип светлее обычного: доля белого поверх его цвета.
+    pub selected_light: f32,
     /// Насколько заметен объём: светлее сверху, темнее снизу.
     pub relief: f32,
 }
@@ -329,6 +365,41 @@ impl Default for ItemSkin {
             border: Paint::role(Role::Ground),
             border_width: 0.0,
             selected: Paint::role(Role::TextBright),
+            selected_light: 0.0,
+            relief: 0.0,
+        }
+    }
+}
+
+/// Полоса прокрутки: дорожка, ползунок и кнопки по краям.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct ScrollSkin {
+    pub track: Paint,
+    pub thumb: Paint,
+    /// Стрелки, «плюс» и «минус» на кнопках.
+    pub ink: Paint,
+    pub arrows: bool,
+    pub radius: f32,
+    /// Отступ ползунка от краёв дорожки.
+    pub inset: f32,
+    pub border: Paint,
+    pub border_width: f32,
+    /// Насколько заметен объём ползунка.
+    pub relief: f32,
+}
+
+impl Default for ScrollSkin {
+    fn default() -> Self {
+        Self {
+            track: Paint::role(Role::Ground),
+            thumb: Paint::role(Role::Control),
+            ink: Paint::role(Role::TextQuiet),
+            arrows: true,
+            radius: 4.5,
+            inset: 4.0,
+            border: Paint::role(Role::Line),
+            border_width: 0.0,
             relief: 0.0,
         }
     }

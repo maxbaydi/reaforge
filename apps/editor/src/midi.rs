@@ -4,9 +4,11 @@
 use dioxus::prelude::*;
 
 use crate::buttons::WindowButton;
+use crate::editor::editor;
 use crate::midi_list::MidiList;
-use crate::mock::{Scrollbar, Spot};
+use crate::mock::Scrollbar;
 use crate::score::MidiScore;
+use crate::spot::Spot;
 
 /// Кнопки тулбара редактора MIDI.
 pub const MIDI_TOOLBAR: [&str; 10] = [
@@ -27,7 +29,9 @@ const TOP: u8 = 67;
 const ROWS: u8 = 14;
 /// До с подписью: над её нижним краем проходит граница октавы.
 pub const MIDDLE_C: u8 = 60;
+const OCTAVE: u8 = 12;
 const SHARPS: [u8; 5] = [1, 3, 6, 8, 10];
+const WHITE_KEY: &str = "piano_white_key";
 /// Ширина чёрной клавиши в процентах клавиатуры.
 const BLACK_KEY: f32 = 58.0;
 
@@ -96,7 +100,7 @@ pub const SELECTION: (f32, f32) = (9.0, 13.0);
 pub const CURSOR: f32 = 7.0;
 
 pub fn is_sharp(pitch: u8) -> bool {
-    SHARPS.contains(&(pitch % 12))
+    SHARPS.contains(&(pitch % OCTAVE))
 }
 
 /// Верх ряда этой ноты в процентах высоты.
@@ -149,8 +153,8 @@ pub fn MidiEditor() -> Element {
             Roll {}
             div { class: "strip" }
             Velocities {}
-            Scrollbar { vertical: true }
-            Scrollbar {}
+            Scrollbar { image: "scrollbar_3", vertical: true }
+            Scrollbar { image: "scrollbar_3" }
             Spot { of: "col_main_bg2", class: "foot",
                 Spot { of: "col_main_text2", class: "word", ink: true, "Grid:" }
                 i { "1/32" }
@@ -185,35 +189,79 @@ fn Boxes() -> Element {
     }
 }
 
+/// Белые клавиши, которые видно на экране: верх и высота в процентах. Нарисованную
+/// клавишу REAPER ставит не по рядам нот: от до до ми три белые клавиши делят
+/// поровну пять рядов, от фа до си четыре — семь.
+fn white_keys() -> impl Iterator<Item = (f32, f32)> {
+    /// Нижний ряд части октавы, число её рядов и белых клавиш.
+    const PARTS: [(u8, u8, u8); 2] = [(0, 5, 3), (5, 7, 4)];
+    let lowest = TOP + 1 - ROWS;
+    let octaves = lowest / OCTAVE..=TOP / OCTAVE;
+    let parts = octaves.flat_map(|octave| {
+        PARTS.map(move |(start, rows, keys)| (octave * OCTAVE + start, rows, keys))
+    });
+    let keys = parts.flat_map(|(start, rows, keys)| {
+        let height = f32::from(rows) / f32::from(keys);
+        (0..keys).map(move |key| (f32::from(start) + f32::from(key) * height, height))
+    });
+    let (floor, ceiling) = (f32::from(lowest), f32::from(TOP + 1));
+    let seen = keys.filter(move |(start, height)| *start < ceiling && start + height > floor);
+    seen.map(move |(start, height)| {
+        let row = row_height();
+        ((ceiling - start - height) * row, height * row)
+    })
+}
+
 /// Клавиатура: белые клавиши, чёрные поверх них и линии между белыми.
 #[component]
 fn Piano() -> Element {
+    let is_drawn = use_memo(|| editor().is_own(WHITE_KEY));
     let row = row_height();
-    let sharps = pitches().filter(|pitch| is_sharp(*pitch));
+    let sharps: Vec<u8> = pitches().filter(|pitch| is_sharp(*pitch)).collect();
     // Между двумя белыми клавишами без чёрной линия идёт во всю ширину.
     let whole = pitches().filter(|pitch| !is_sharp(*pitch) && *pitch > TOP - ROWS + 1);
     let whole = whole.filter(|pitch| !is_sharp(pitch - 1));
     rsx! {
-        Spot { of: "midi_pkey1", class: "piano",
+        Spot {
+            of: "midi_pkey1",
+            class: "piano",
+            // Рисунок ложится на каждую клавишу отдельно, а не на всё поле.
+            picture: (!is_drawn()).then_some(WHITE_KEY),
+            if is_drawn() {
+                for (index , (top , height)) in white_keys().enumerate() {
+                    Spot {
+                        key: "{index}",
+                        of: "midi_pkey1",
+                        class: "white-key",
+                        picture: WHITE_KEY,
+                        place: "top:{top}%;height:{height}%",
+                    }
+                }
+            } else {
+                for pitch in sharps.iter().copied() {
+                    Spot {
+                        key: "{pitch}",
+                        of: "midi_pkey3",
+                        class: "key-line",
+                        place: "top:{top(pitch) + row / 2.0}%;left:{BLACK_KEY}%",
+                    }
+                }
+                for pitch in whole {
+                    Spot {
+                        key: "{pitch}",
+                        of: "midi_pkey3",
+                        class: "key-line",
+                        place: "top:{top(pitch) + row}%;left:0",
+                    }
+                }
+            }
             for pitch in sharps {
                 Spot {
                     key: "{pitch}",
                     of: "midi_pkey2",
                     class: "black-key",
+                    picture: "piano_black_key",
                     place: "top:{top(pitch)}%;height:{row}%;width:{BLACK_KEY}%",
-                }
-                Spot {
-                    of: "midi_pkey3",
-                    class: "key-line",
-                    place: "top:{top(pitch) + row / 2.0}%;left:{BLACK_KEY}%",
-                }
-            }
-            for pitch in whole {
-                Spot {
-                    key: "{pitch}",
-                    of: "midi_pkey3",
-                    class: "key-line",
-                    place: "top:{top(pitch) + row}%;left:0",
                 }
             }
             Spot {
@@ -345,6 +393,25 @@ fn Velocities() -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drawn_white_keys_cover_the_keyboard() {
+        let mut keys: Vec<_> = white_keys().collect();
+        keys.sort_by(|one, other| one.0.total_cmp(&other.0));
+        assert!(keys[0].0 <= 0.01);
+        for pair in keys.windows(2) {
+            let gap = pair[1].0 - pair[0].0 - pair[0].1;
+            assert!(gap.abs() < 0.01, "{gap}");
+        }
+        let (start, height) = keys[keys.len() - 1];
+        assert!(start + height >= 99.99);
+        // Граница октавы — там же, где у рядов нот: под нотой до.
+        let edge = top(MIDDLE_C) + row_height();
+        assert!(
+            keys.iter()
+                .any(|(start, height)| (start + height - edge).abs() < 0.01)
+        );
+    }
 
     #[test]
     fn rows_follow_the_keyboard() {

@@ -22,6 +22,10 @@ use crate::shown;
 pub(crate) const VOLUME_POSITION: f32 = 0.7167;
 const CENTER: f32 = 0.5;
 
+/// Общий фон размера такта, выделения и скорости в транспорте.
+const GROUP: &str = "transport_group_bg";
+const GROUPED: [&str; 3] = ["curtimesig", "sel", "rate"];
+
 /// Копия стоит одного счётчика; сравниваются галереи по происхождению.
 #[derive(Clone, Debug)]
 pub struct Gallery(Rc<Inner>);
@@ -77,6 +81,18 @@ impl Gallery {
     /// Что нарисовано и для каких элементов.
     pub fn slots(&self) -> &[Slot] {
         &self.0.slots
+    }
+
+    /// Задаёт ли тема эту картинку. Если нет, место рисует сам REAPER.
+    pub fn is_own(&self, image: &str) -> bool {
+        let mut slots = self.0.slots.iter();
+        slots.any(|slot| slot.image == image && !slot.is_spare())
+    }
+
+    /// Картинка, которую REAPER кладёт под элемент сам, если она в теме есть.
+    pub fn under(&self, panel: Panel, element: &str) -> Option<&'static str> {
+        let is_grouped = panel == Panel::Transport && GROUPED.contains(&element);
+        (is_grouped && self.is_own(GROUP)).then_some(GROUP)
     }
 
     pub fn contains(&self, image: &str) -> bool {
@@ -162,6 +178,7 @@ fn frames(slot: &Slot) -> Vec<(&'static str, u32)> {
         | Format::Backdrop
         | Format::Item
         | Format::Well
+        | Format::Overlay
         | Format::Scrollbar => {
             vec![("normal", 0)]
         }

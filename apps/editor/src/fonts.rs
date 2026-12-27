@@ -11,55 +11,29 @@ use project::FontFile;
 
 use crate::editor::Editor;
 
-/// Шрифты, которые REAPER носит с собой и подключает сам: тема может на них
-/// рассчитывать, даже если в системе их нет.
-const BUNDLED: [(&str, &str); 2] = [
-    ("Inter", "Inter-Regular.ttf"),
-    ("Inter Medium", "Inter-Medium.ttf"),
-];
-/// Где REAPER держит свои шрифты, считая от папок программ.
-const REAPER_FOLDERS: [&str; 2] = ["REAPER (x64)/Plugins", "REAPER/Plugins"];
-/// Переменные с папками программ Windows.
-const PROGRAM_FOLDERS: [&str; 3] = ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"];
-
-/// Папки, в которых могут лежать шрифты REAPER на этом компьютере.
-fn reaper_folders() -> Vec<PathBuf> {
-    let roots = PROGRAM_FOLDERS.iter().filter_map(std::env::var_os);
-    let roots: Vec<PathBuf> = roots.map(PathBuf::from).collect();
-    let folders = roots
-        .iter()
-        .flat_map(|root| REAPER_FOLDERS.map(|folder| root.join(folder)));
-    folders.collect()
-}
-
 /// Шрифты REAPER из первой папки, где они нашлись.
 fn bundled_in(folders: &[PathBuf]) -> BTreeMap<String, FontFile> {
-    let read = |folder: &PathBuf| -> BTreeMap<String, FontFile> {
-        let files = BUNDLED.iter().filter_map(|(face, file)| {
-            let bytes = std::fs::read(folder.join(file)).ok()?;
-            // Чужой файл под знакомым именем шрифтом REAPER не считается.
-            art::face_name(&bytes).filter(|name| same(name, face))?;
-            Some(((*face).to_owned(), FontFile::new(bytes)))
-        });
-        files.collect()
-    };
-    let mut found = folders.iter().map(read);
-    found.find(|fonts| !fonts.is_empty()).unwrap_or_default()
+    let fonts = art::bundled_fonts(folders).into_iter();
+    fonts
+        .map(|(face, bytes)| (face, FontFile::new(bytes)))
+        .collect()
 }
 
 /// Что известно о шрифтах компьютера: установленные и те, что есть у REAPER.
 fn read_fonts() -> (Vec<String>, BTreeMap<String, FontFile>) {
-    (art::font_faces(), bundled_in(&reaper_folders()))
+    (art::font_faces(), bundled_in(&art::reaper_font_folders()))
 }
 
 /// REAPER подключает этот шрифт сам, даже если в системе его нет.
 pub fn is_bundled(face: &str) -> bool {
-    BUNDLED.iter().any(|(known, _)| same(known, face))
+    art::BUNDLED_FONTS
+        .iter()
+        .any(|(known, _)| same(known, face))
 }
 
 /// Имена шрифтов сравниваются без учёта регистра.
 pub fn same(a: &str, b: &str) -> bool {
-    a.to_lowercase() == b.to_lowercase()
+    art::same_face(a, b)
 }
 
 /// Имя шрифта внутри стиля: кавычки не должны закрыть строку.

@@ -31,6 +31,21 @@ fn a_new_icon_goes_to_all_states_with_the_same_sign() {
     assert!(kin(windows(), "нет такой").is_empty());
 }
 
+/// Знака, который объединил бы фоны и метки, у них нет: каждый правят отдельно.
+#[test]
+fn grounds_and_marks_are_changed_one_by_one() {
+    let plan = Plan::new(&Project::starter());
+    for name in [
+        "tab_down",
+        "tab_down_sel",
+        "piano_white_key_sel",
+        "meter_mute",
+        "tcp_infoblock_env",
+    ] {
+        assert_eq!(art::kin(plan.slots(), name), [name]);
+    }
+}
+
 #[test]
 fn an_opaque_picture_is_noticed() {
     let vector = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M1 1h6v6H1z"/></svg>"#;

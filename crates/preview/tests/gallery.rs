@@ -160,3 +160,26 @@ fn panel_background_follows_selection_and_folder() {
     assert_eq!(flags(Panel::Envelope), [Selected]);
     assert_eq!(flags(Panel::Transport), []);
 }
+
+/// Проверено в REAPER 7.84: фон группы он кладёт под размер такта, выделение и
+/// скорость.
+#[test]
+fn a_group_background_lies_under_three_parts_of_the_transport() {
+    let mut project = Project::starter();
+    let gallery = |project: &Project| Gallery::new(&Plan::new(project), Scale::Normal);
+    let plain = gallery(&project).expect("картинки рисуются");
+    assert!(!plain.is_own("transport_group_bg"));
+    assert_eq!(plain.under(Panel::Transport, "rate"), None);
+    let picture = project.art.images.entry("transport_group_bg".into());
+    picture.or_default().face = Some(project::Paint::role(project::Role::Accent));
+    let gallery = gallery(&project).expect("картинки рисуются");
+    for (panel, id, expected) in [
+        (Panel::Transport, "rate", Some("transport_group_bg")),
+        (Panel::Transport, "sel", Some("transport_group_bg")),
+        (Panel::Transport, "curtimesig", Some("transport_group_bg")),
+        (Panel::Transport, "status", None),
+        (Panel::Mixer, "rate", None),
+    ] {
+        assert_eq!(gallery.under(panel, id), expected, "{panel:?} {id}");
+    }
+}

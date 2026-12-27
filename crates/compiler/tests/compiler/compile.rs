@@ -128,6 +128,52 @@ fn colors_fonts_and_margins_reach_walter() {
     );
 }
 
+/// Заливку с нулевой непрозрачностью REAPER рисует сплошной, если цвет не чёрный:
+/// пустое место на панели превращалось в серый прямоугольник.
+#[test]
+fn a_fully_transparent_fill_is_written_as_no_color() {
+    let project = project(json!([
+        {"id": "label", "props": {
+            "width": 100, "height": 20, "color": "#ff8000", "background": "panel/00",
+         }, "rules": [
+            {"when": [{"flag": ["colored", true]}], "set": {"background": "track/00"}},
+            {"when": [{"flag": ["selected", true]}], "set": {"background": "#40506000"}},
+        ]},
+    ]));
+    let background = |state: &[(&str, f32)]| {
+        let view = View::with(&project, None, Scale::Normal, SIZE, state);
+        view.value("tcp.label.color").unwrap()[4..].to_vec()
+    };
+    let colored = [
+        ("trackcolor_valid", 1.0),
+        ("trackcolor_r", 10.0),
+        ("trackcolor_g", 20.0),
+        ("trackcolor_b", 30.0),
+    ];
+    assert_eq!(background(&[]), [0.0; 4], "цвет из палитры");
+    assert_eq!(background(&colored), [0.0; 4], "цвет трека");
+    assert_eq!(
+        background(&[("track_selected", 1.0)]),
+        [0.0; 4],
+        "свой цвет"
+    );
+}
+
+/// Почти прозрачная заливка остаётся собой: обнуляется только совсем невидимая.
+#[test]
+fn a_faint_fill_keeps_its_color() {
+    let project = project(json!([
+        {"id": "label", "props": {
+            "width": 100, "height": 20, "color": "#ff8000", "background": "#40506001",
+         }},
+    ]));
+    let view = View::new(&project, SIZE);
+    assert_eq!(
+        view.value("tcp.label.color").unwrap()[4..],
+        [64.0, 80.0, 96.0, 1.0]
+    );
+}
+
 #[test]
 fn a_layout_differs_only_by_its_rules() {
     let project = project(json!([

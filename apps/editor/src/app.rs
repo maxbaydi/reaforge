@@ -19,6 +19,8 @@ use crate::look::Look;
 use crate::menu::ContextMenu;
 use crate::messages;
 use crate::mock::ColorsPage;
+use crate::overlay::Overlaid;
+use crate::reference::Reference;
 use crate::show::Show;
 use crate::side::Side;
 use crate::stage::Page;
@@ -137,6 +139,8 @@ pub fn App() -> Element {
             }
             Top { ready: problems.read().is_empty() }
             Side {}
+            div { class: "middle",
+            Reference {}
             main {
                 class: "stage",
                 "data-testid": "stage",
@@ -145,6 +149,7 @@ pub fn App() -> Element {
                         editor.measure(size.width as f32 - MARGINS);
                     }
                 },
+                Overlaid {}
                 if problems.read().is_empty() {
                     match (whole(), page()) {
                         (true, _) => rsx! {
@@ -170,6 +175,7 @@ pub fn App() -> Element {
                         }
                     }
                 }
+            }
             }
             aside { class: "inspector",
                 div { class: "tabs", role: "tablist",

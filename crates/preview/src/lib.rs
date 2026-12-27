@@ -8,7 +8,9 @@
 
 mod board;
 mod digits;
+mod dye;
 mod gallery;
+mod images;
 mod sample;
 mod shown;
 mod sound;
@@ -16,7 +18,9 @@ mod status;
 mod view;
 
 pub use board::{Board, Boards, Piece, Rgba, Rows, State, TextLook};
+pub use dye::Dye;
 pub use gallery::Gallery;
+pub use images::{Cover, ScrollBar, Thumb};
 pub use sample::Who;
-pub use sound::{Curve, Peak, Voice, notes, outline, peaks};
-pub use view::{Cover, PanelView, STYLE, ScrollBar, Thumb};
+pub use sound::{Curve, Peak, Voice, notes, outline, peaks, rectified};
+pub use view::{PanelView, STYLE};

@@ -13,6 +13,10 @@
 .rf-piece.rf-states { overflow: visible; }
 .rf-picture { position: relative; display: block; flex: none; box-sizing: border-box; }
 .rf-picture.rf-strip { border: 0; background: var(--lit) 0 0 / 100% 100%; }
+/* Движок показан в своём размере: у длинной заливки виден конец возле него. */
+.rf-picture.rf-handle { border-image: none; background: var(--normal) no-repeat; }
+.rf-picture.rf-handle.across { background-position: right center; }
+.rf-picture.rf-handle.along { background-position: center top; }
 .rf-states::after { content: ""; position: absolute; inset: var(--outset); pointer-events: none; border: 0 solid transparent; border-image: var(--normal-around) var(--around) fill / var(--around-width) stretch; }
 .rf-states:hover::after { border-image-source: var(--hover-around); }
 .rf-states:active::after { border-image-source: var(--pressed-around); }
@@ -20,6 +24,17 @@
 /* Переносы строк — только те, что ставит сам REAPER. */
 .rf-text { display: flex; align-items: center; white-space: pre; font: 12px "Segoe UI", sans-serif; }
 .rf-text span { overflow: hidden; text-overflow: ellipsis; }
+/* Цифры шкалы рядом с индикатором — не элементы темы: их не выбрать. */
+.rf-mark { pointer-events: none; }
+
+/* Подкраска рисунка меняет всё, что под ней, а надпись остаётся сверху. */
+.rf-dye, .rf-dye-rule { position: absolute; pointer-events: none; }
+.rf-dye { inset: 0; }
+.rf-dye ~ span { position: relative; }
+
+/* Фон группы транспорта лежит под надписью. */
+.rf-piece > .rf-image { position: absolute; inset: 0; box-sizing: border-box; pointer-events: none; }
+.rf-image ~ span { position: relative; }
 
 /* Время REAPER пишет слева жирным, состояние — справа обычным. */
 .rf-status { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 2px; white-space: nowrap; }
@@ -44,6 +59,9 @@
 .rf-levels.across { flex-direction: column; padding-right: var(--clip); }
 .rf-levels.across > .rf-clip { inset: 0 0 0 auto; width: var(--clip); }
 .rf-levels.across > .rf-channel::after { clip-path: inset(0 var(--quiet) 0 0); }
+
+/* Сегменты и деления лежат на всём индикаторе, вместе с лампой перегрузки. */
+.rf-over { position: absolute; inset: 0; }
 
 /* Цифры на шкале. Их размер в REAPER не зависит от масштаба экрана. */
 .rf-scale { position: absolute; inset: 0; font: bold 9px/9px Arial, sans-serif; color: #fff; white-space: nowrap; text-align: center; }

@@ -30,6 +30,8 @@ pub enum Format {
     Item,
     /// Одноцветный фон индикатора.
     Well,
+    /// Рисунок поверх индикатора: REAPER растягивает его на весь индикатор.
+    Overlay,
     /// Полосы, ползунки и кнопки прокрутки на одной карте.
     Scrollbar,
 }
@@ -55,6 +57,7 @@ impl Image {
                 "strip" => Format::Strip(axis),
                 "clip" => Format::Clip(axis),
                 "background" => Format::Well,
+                "overlay" => Format::Overlay,
                 _ => return None,
             },
             (Kind::List | Kind::ParameterList | Kind::InnerList, part) => match part {

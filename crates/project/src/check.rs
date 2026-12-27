@@ -112,6 +112,10 @@ pub enum Fault {
     UnknownSkin(String),
     #[error("в проекте нет рисунка «{0}»")]
     UnknownFile(String),
+    #[error("масштаб готовой картинки должен быть больше нуля")]
+    BadPictureScale,
+    #[error("значения «{0}» у этой настройки REAPER нет")]
+    UnknownViewChoice(String),
 }
 
 /// Ошибка проекта и то, к чему она относится.
@@ -149,6 +153,7 @@ impl Project {
         checker.parameters();
         checker.colors();
         checker.pictures();
+        checker.views();
         for (panel, design) in &self.panels {
             checker.panel = Some(*panel);
             checker.design(*panel, design);
@@ -170,6 +175,19 @@ impl Checker<'_> {
             subject: subject.to_owned(),
             fault,
         });
+    }
+
+    fn views(&mut self) {
+        for (view, id) in &self.project.reaper {
+            if view.choice(id).is_none() {
+                let name = serde_json::to_value(view).ok();
+                let name = name.as_ref().and_then(|name| name.as_str());
+                self.report(
+                    name.unwrap_or_default(),
+                    Fault::UnknownViewChoice(id.clone()),
+                );
+            }
+        }
     }
 
     fn parameters(&mut self) {
@@ -225,9 +243,16 @@ impl Checker<'_> {
             }
         }
         let formats = self.project.image_formats();
+        let resting: HashSet<String> = self
+            .project
+            .own_images()
+            .filter(|(_, format)| format.is_none())
+            .map(|(image, _)| image)
+            .collect();
         for (name, picture) in &self.project.art.images {
             match formats.get(name) {
                 Some(format) => self.picture(name, *format, picture),
+                None if resting.contains(name) => {}
                 None => self.report(name, Fault::UnknownImage),
             }
         }
@@ -252,6 +277,11 @@ impl Checker<'_> {
             if !art.files.contains_key(file) {
                 self.report(name, Fault::UnknownFile(file.to_owned()));
             }
+        }
+        let ready = picture.file.as_ref().and_then(|drawing| drawing.ready);
+        // Не число — тоже не масштаб.
+        if ready.is_some_and(|ready| ready.scale.is_nan() || ready.scale <= 0.0) {
+            self.report(name, Fault::BadPictureScale);
         }
     }
 
@@ -375,10 +405,14 @@ pub fn suits(shape: &Shape, format: Format) -> bool {
         Shape::Button(_) => format == Format::Button,
         Shape::Fader(_) => matches!(format, Format::Groove(_) | Format::Thumb(_)),
         Shape::Knob(_) => format == Format::Knob,
-        Shape::Meter(_) => matches!(format, Format::Strip(_) | Format::Clip(_) | Format::Well),
+        Shape::Meter(_) => matches!(
+            format,
+            Format::Strip(_) | Format::Clip(_) | Format::Well | Format::Overlay
+        ),
         Shape::Row(_) => format == Format::Row,
         Shape::Plate(_) => format == Format::Backdrop,
         Shape::Item(_) => format == Format::Item,
+        Shape::Scroll(_) => format == Format::Scrollbar,
     }
 }
 

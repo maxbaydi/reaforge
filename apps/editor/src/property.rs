@@ -83,7 +83,14 @@ pub fn PropertyRow(
     shown: Shown,
 ) -> Element {
     let editor = editor();
+    let is_picture = {
+        let design = editor.design();
+        let mut elements = design.elements.iter();
+        elements.any(|element| element.id == id && element.is_picture())
+    };
     let name = match (property, id.is_empty()) {
+        // Рисунок цвет не закрывает, а перекрашивает.
+        (Property::Background, _) if is_picture => t("Подкрасить", "Dye"),
         // У панели это её базовый размер: на нём записаны места элементов.
         (Property::Width, true) => t("Базовая ширина", "Base width"),
         (Property::Height, true) => t("Базовая высота", "Base height"),
@@ -202,6 +209,11 @@ fn options(property: Property) -> Vec<(f32, &'static str)> {
             (0.0, t("Как в REAPER", "As in REAPER")),
             (1.0, t("Показать", "Show")),
             (-1.0, t("Скрыть", "Hide")),
+        ],
+        Property::Marks => vec![
+            (0.0, t("Нет", "None")),
+            (-1.0, t("Слева", "Left")),
+            (1.0, t("Справа", "Right")),
         ],
         Property::ChannelFit => vec![
             (0.0, t("Обычное", "Default")),

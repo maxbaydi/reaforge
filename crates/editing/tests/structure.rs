@@ -90,6 +90,29 @@ fn item_can_join_leave_and_change_its_place_in_a_group() {
 }
 
 #[test]
+fn released_items_leave_their_rows_and_stay_where_they_were() {
+    let mut project = project();
+    let view = view(72.0);
+    let before = areas(&project, &view);
+    // Надпись стоит в ряду, мьют свободен.
+    edit(&mut project, |design| {
+        editing::release(design, &ids(&["mute", "label"]), &before, &view)
+    });
+    let design = &project.panels[&Panel::Track];
+    assert!(editing::parent(design, "label").is_none());
+    assert_eq!(design.groups[0].items, ["recarm", "volume"]);
+    let after = areas(&project, &view);
+    assert_eq!(after.get("label"), before.get("label"));
+    assert_eq!(after.get("mute"), before.get("mute"));
+    // Свободному элементу выходить неоткуда.
+    let once = project.clone();
+    edit(&mut project, |design| {
+        editing::release(design, &ids(&["mute", "label"]), &after, &view)
+    });
+    assert_eq!(project, once);
+}
+
+#[test]
 fn several_items_keep_together_in_a_group() {
     let mut project = project();
     let moving = ids(&["label", "recarm"]);
@@ -326,4 +349,80 @@ fn renamed_group_stays_in_its_parent() {
         assert_eq!(editing::parent(design, "Шапка").unwrap().id, outer);
     });
     assert_eq!(project.problems(), []);
+}
+
+fn hide(project: &mut Project, id: &str) {
+    edit(project, |design| {
+        let mut elements = design.elements.iter_mut();
+        let element = elements.find(|element| element.id == id).unwrap();
+        let hidden = Value::Flag(false);
+        element.style.props.insert(Property::Visible, hidden);
+    });
+}
+
+#[test]
+fn hidden_items_join_a_group_next_to_their_neighbours() {
+    let mut project = project();
+    let view = view(72.0);
+    // У скрытых элементов места на панели нет: запись лежит в ряду, эффекты — нет.
+    hide(&mut project, "recarm");
+    hide(&mut project, "fx");
+    let before = areas(&project, &view);
+    assert!(before.get("recarm").is_none() && before.get("fx").is_none());
+    let (mut inner, mut outer) = (String::new(), String::new());
+    edit(&mut project, |design| {
+        let row = Flow::Row;
+        inner = editing::group(design, &ids(&["volume", "recarm"]), &before, row).unwrap();
+        outer = editing::group(design, &ids(&["fx", "mute"]), &before, row).unwrap();
+        // Одних скрытых мало: такой группе негде встать.
+        assert_eq!(editing::group(design, &ids(&["fx"]), &before, row), None);
+    });
+    assert_eq!(project.problems(), []);
+    let design = &project.panels[&Panel::Track];
+    let items = |id: &str| {
+        let group = design.groups.iter().find(|known| known.id == id).unwrap();
+        group.items.clone()
+    };
+    // Скрытый остаётся перед тем, перед кем стоял, или после того, за кем шёл.
+    assert_eq!(items(&inner), ["recarm", "volume"]);
+    assert_eq!(items("Ряд"), ["label", inner.as_str()]);
+    assert_eq!(items(&outer), ["mute", "fx"]);
+    // Те, кого видно, с места не сдвинулись.
+    let after = areas(&project, &view);
+    for id in ["volume", "mute"] {
+        assert_eq!(after.get(id), before.get(id), "{id}");
+    }
+}
+
+#[test]
+fn items_of_a_hidden_row_can_be_grouped_inside_it() {
+    let mut project = project();
+    let view = view(72.0);
+    // Внутри ряда место считает сам ряд, поэтому хватает и одних скрытых.
+    hide(&mut project, "recarm");
+    hide(&mut project, "volume");
+    let before = areas(&project, &view);
+    let mut inner = None;
+    edit(&mut project, |design| {
+        inner = editing::group(design, &ids(&["recarm", "volume"]), &before, Flow::Row);
+    });
+    let inner = inner.expect("скрытые собраны");
+    assert_eq!(project.problems(), []);
+    let design = &project.panels[&Panel::Track];
+    let row = design
+        .groups
+        .iter()
+        .find(|known| known.id == "Ряд")
+        .unwrap();
+    assert_eq!(row.items, ["label", inner.as_str()]);
+
+    // На самой панели такой группе по-прежнему негде встать.
+    hide(&mut project, "mute");
+    hide(&mut project, "solo");
+    let hidden = areas(&project, &view);
+    let mut made = None;
+    edit(&mut project, |design| {
+        made = editing::group(design, &ids(&["mute", "solo"]), &hidden, Flow::Row);
+    });
+    assert_eq!(made, None);
 }

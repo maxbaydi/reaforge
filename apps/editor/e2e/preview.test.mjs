@@ -2,6 +2,7 @@
 // состояниях. Кнопка «Применить» здесь не нажимается: она сменила бы тему в
 // REAPER, который открыт у разработчика.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -196,4 +197,43 @@ test("нечитаемый рисунок назван по имени", async (
     panels: { track: { elements: [{ id: "mute", props: { width: 20, height: 20 } }] } },
   };
   assert.match(await failure(project), /луна\.svg/);
+});
+
+/**
+ * Заголовки окон процесса, которые видит пользователь. Окно без заголовка — служебное:
+ * библиотека окна держит его прозрачным.
+ */
+function shown(pid) {
+  const script = `
+    Add-Type -Namespace Desk -Name Windows -MemberDefinition @'
+      public delegate bool Visit(IntPtr window, IntPtr data);
+      [DllImport("user32.dll")] public static extern bool EnumWindows(Visit visit, IntPtr data);
+      [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+      [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+      [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int size);
+'@
+    [Desk.Windows]::EnumWindows({ param($window)
+      $process = 0
+      [void][Desk.Windows]::GetWindowThreadProcessId($window, [ref]$process)
+      $text = New-Object System.Text.StringBuilder 200
+      [void][Desk.Windows]::GetWindowText($window, $text, 200)
+      if ($process -eq ${pid} -and [Desk.Windows]::IsWindowVisible($window) -and $text.Length) { [Console]::WriteLine($text) }
+      $true
+    }, [IntPtr]::Zero) | Out-Null`;
+  const { stdout, stderr } = spawnSync("powershell", ["-NoProfile", "-Command", script], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  assert.equal(stderr, "");
+  return stdout.split(/\r?\n/).filter(Boolean);
+}
+
+test("окно проверок не появляется на экране", async () => {
+  const editor = await openEditor();
+  try {
+    await editor.page.getByRole("tab", { name: "Тема", exact: true }).click();
+    assert.deepEqual(shown(editor.pid), [], "окно видно пользователю");
+  } finally {
+    await editor.close();
+  }
 });

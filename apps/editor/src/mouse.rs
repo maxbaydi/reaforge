@@ -4,6 +4,7 @@ use dioxus::prelude::*;
 
 use crate::drag::{Action, Drag, Keys, Outcome, Point, ancestors, covers};
 use crate::editor::{Editor, Tab};
+use crate::layers;
 
 impl Editor {
     fn zoom(&self) -> f32 {
@@ -109,6 +110,12 @@ impl Editor {
     /// Начинает действие, которое не зависит от элемента под указателем.
     pub fn grab(mut self, action: Action, start: Point) {
         self.pressed.set(true);
+        // Строки слоёв переносят по самому списку. Место холста тут не нужно, а его
+        // ответа можно и не дождаться: холст как раз перерисовывается после правки.
+        if matches!(action, Action::Layer(_)) {
+            self.begin(action, start, start);
+            return;
+        }
         spawn(async move {
             let origin = self.origin().await.unwrap_or(start);
             if *self.pressed.peek() {
@@ -158,7 +165,11 @@ impl Editor {
             }
             Action::Layer(ids) => {
                 if let Some((group, index)) = drag.home {
-                    self.change_design(|design| editing::put(design, &ids, &group, index));
+                    let (areas, view) = (drag.areas, drag.view);
+                    self.change_design(|design| match group == layers::PANEL {
+                        true => editing::release(design, &ids, &areas, &view),
+                        false => editing::put(design, &ids, &group, index),
+                    });
                     self.select(ids);
                 }
             }

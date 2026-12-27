@@ -50,29 +50,13 @@ impl Sprite {
 
     /// Число кадров: состояния кнопки, повороты ручки, полосы индикатора.
     pub fn frames(&self) -> u32 {
-        match self.format {
-            Format::Button | Format::Row => STATES,
-            Format::Knob => KNOB_FRAMES,
-            Format::Strip(_) => METER_BANDS,
-            Format::Clip(_) => CLIP_HALVES,
-            Format::Groove(_)
-            | Format::Thumb(_)
-            | Format::Backdrop
-            | Format::Item
-            | Format::Well
-            | Format::Scrollbar => 1,
-        }
+        layout(self.format).0
     }
 
     /// Один кадр в своём размере.
     pub fn cell(&self, index: u32) -> RgbaImage {
-        let axis = match self.format {
-            Format::Button | Format::Strip(Axis::Vertical) | Format::Clip(Axis::Horizontal) => {
-                Axis::Horizontal
-            }
-            _ => Axis::Vertical,
-        };
-        part(&self.image, index, self.frames(), axis)
+        let (frames, axis) = layout(self.format);
+        part(&self.image, index, frames, axis)
     }
 
     /// Кадр в том виде, в каком REAPER поместит его в место этого размера.
@@ -84,11 +68,16 @@ impl Sprite {
     pub(crate) fn files(&self) -> Vec<(&'static str, RgbaImage)> {
         let mut image = self.image.clone();
         without_marks(&mut image);
-        let Margins { left, top, .. } = self.margins;
+        let Margins {
+            left,
+            top,
+            right,
+            bottom,
+        } = self.margins;
         let image = match self.format {
             // У движка последняя строка служебная, даже если выступов нет.
-            Format::Thumb(Axis::Horizontal) => with_side_extent(&image, left),
-            Format::Thumb(Axis::Vertical) => with_end_extent(&image, top),
+            Format::Thumb(Axis::Horizontal) => with_side_extent(&image, left, right),
+            Format::Thumb(Axis::Vertical) => with_end_extent(&image, top, bottom),
             Format::Scrollbar => scrollbar::with_marks(image),
             _ if self.margins == Margins::default() => image,
             _ => with_margins(&image, self.margins),
@@ -110,7 +99,31 @@ impl Overlay {
 }
 
 /// Кадр с этим номером из изображения с несколькими кадрами.
-fn part(image: &RgbaImage, index: u32, count: u32, axis: Axis) -> RgbaImage {
+/// Сколько кадров в картинке такого вида и вдоль какой стороны они лежат.
+pub(crate) fn layout(format: Format) -> (u32, Axis) {
+    let frames = match format {
+        Format::Button | Format::Row => STATES,
+        Format::Knob => KNOB_FRAMES,
+        Format::Strip(_) => METER_BANDS,
+        Format::Clip(_) => CLIP_HALVES,
+        Format::Groove(_)
+        | Format::Thumb(_)
+        | Format::Backdrop
+        | Format::Item
+        | Format::Well
+        | Format::Overlay
+        | Format::Scrollbar => 1,
+    };
+    let axis = match format {
+        Format::Button | Format::Strip(Axis::Vertical) | Format::Clip(Axis::Horizontal) => {
+            Axis::Horizontal
+        }
+        _ => Axis::Vertical,
+    };
+    (frames, axis)
+}
+
+pub(crate) fn part(image: &RgbaImage, index: u32, count: u32, axis: Axis) -> RgbaImage {
     let (width, height) = image.dimensions();
     let index = index.min(count - 1);
     let view = match axis {

@@ -8,8 +8,8 @@ use art::{KNOB_FRAMES, Plan};
 use catalog::{Axis, Flag, Format, Panel, Property};
 use image::{Rgba, RgbaImage};
 use project::{
-    Condition, Drawing, File, Glyph, Paint, Picture, Project, Props, Role, Rule, Scale, Shape,
-    Value,
+    Condition, Drawing, FaderSkin, File, Glyph, Paint, Picture, Project, Props, Role, Rule, Scale,
+    Shape, Skin, Value,
 };
 use theme_io::{Color, KnobStack, Sliced};
 
@@ -105,7 +105,11 @@ fn every_picture_has_the_shape_reaper_expects() {
                 Format::Clip(Axis::Vertical) => assert_eq!(image.height() % 2, 0, "{name}"),
                 Format::Clip(Axis::Horizontal) => assert_eq!(image.width() % 2, 0, "{name}"),
                 // Клипы проверяет `items.rs`.
-                Format::Backdrop | Format::Item | Format::Well | Format::Scrollbar => {}
+                Format::Backdrop
+                | Format::Item
+                | Format::Well
+                | Format::Overlay
+                | Format::Scrollbar => {}
             }
         }
     }
@@ -243,6 +247,45 @@ fn a_frame_is_fitted_the_way_reaper_does_it() {
         }
     }
     assert_eq!(sprites["tcp_pan_knob_stack"].frames(), KNOB_FRAMES);
+}
+
+/// Угол жёлоба шириной 14 у вида с таким скруглением: непрозрачность точки.
+fn groove_corner(radius: f32) -> u8 {
+    let mut project = Project::starter();
+    let skin = FaderSkin {
+        groove_width: 14.0,
+        radius,
+        relief: 0.0,
+        ..FaderSkin::default()
+    };
+    let shape = Shape::Fader(skin);
+    project.art.skins.push(Skin {
+        id: "Поле".into(),
+        shape,
+    });
+    let picture = Picture {
+        skin: Some("Поле".into()),
+        ..Picture::default()
+    };
+    project.art.images.insert("tcp_volbg".into(), picture);
+    let sprites = Plan::new(&project).sprites(Scale::Normal).unwrap();
+    let image = &sprites["tcp_volbg"].image;
+    let (center, middle) = (image.width() / 2, image.height() / 2);
+    let is_drawn = |x: u32, y: u32| image.get_pixel(x, y)[3] > 0;
+    let left = (0..image.width()).find(|x| is_drawn(*x, middle)).unwrap();
+    let top = (0..image.height()).find(|y| is_drawn(center, *y)).unwrap();
+    image.get_pixel(left, top)[3]
+}
+
+#[test]
+fn a_groove_is_rounded_as_the_look_says() {
+    // Без скругления жёлоб — прямоугольное поле, как панорама у Studio One.
+    assert_eq!(groove_corner(0.0), 255);
+    let slight = groove_corner(1.0);
+    assert!(slight > 128 && slight < 255, "{slight}");
+    // Больше половины толщины скруглять нечего.
+    assert_eq!(groove_corner(7.0), 0);
+    assert_eq!(groove_corner(30.0), 0);
 }
 
 #[test]

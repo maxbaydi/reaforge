@@ -75,12 +75,14 @@ name = "art"
 version = "0.1.0"
 dependencies = [
  "catalog",
+ "compiler",
  "image",
  "project",
  "resvg",
  "theme-io",
  "thiserror 2.0.21",
  "ttf-parser",
+ "walter",
 ]
 
 [[package]]
@@ -251,6 +253,7 @@ dependencies = [
 name = "bridge"
 version = "0.1.0"
 dependencies = [
+ "catalog",
  "sysinfo",
  "tempfile",
  "theme-io",
@@ -1293,10 +1296,12 @@ name = "editing"
 version = "0.1.0"
 dependencies = [
  "catalog",
+ "image",
  "preview",
  "project",
  "serde_json",
  "theme-io",
+ "thiserror 2.0.21",
  "walter",
 ]
 
@@ -2551,6 +2556,7 @@ name = "library"
 version = "0.1.0"
 dependencies = [
  "art",
+ "catalog",
  "project",
  "serde",
  "serde_json",

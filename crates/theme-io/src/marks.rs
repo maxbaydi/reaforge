@@ -31,23 +31,31 @@ pub fn with_margins(image: &RgbaImage, margins: Margins) -> RgbaImage {
 
 /// Отмечает у движка горизонтального фейдера выступы тени слева и справа: в
 /// длину движка они не входят.
-pub fn with_side_extent(image: &RgbaImage, extent: u32) -> RgbaImage {
+///
+/// Выступ только с одной стороны REAPER 7.84 не узнаёт и рисует служебную строку
+/// как часть движка, а одинокую метку в углу можно принять за боковую линию:
+/// если выступ есть, с другой стороны он не короче двух пикселей.
+pub fn with_side_extent(image: &RgbaImage, left: u32, right: u32) -> RgbaImage {
     let mut marked = framed(image, (0, 0), (0, 1));
-    let (right, bottom) = (marked.width() - 1, marked.height() - 1);
-    for x in 0..extent {
+    let (last, bottom) = (marked.width() - 1, marked.height() - 1);
+    for x in 0..left {
         marked.put_pixel(x, bottom, PINK);
-        marked.put_pixel(right - x, bottom, PINK);
+    }
+    for x in 0..right {
+        marked.put_pixel(last - x, bottom, PINK);
     }
     marked
 }
 
 /// То же у движка вертикального фейдера: выступы сверху и снизу.
-pub fn with_end_extent(image: &RgbaImage, extent: u32) -> RgbaImage {
+pub fn with_end_extent(image: &RgbaImage, top: u32, bottom: u32) -> RgbaImage {
     let mut marked = framed(image, (0, 0), (1, 0));
-    let (right, bottom) = (marked.width() - 1, marked.height() - 1);
-    for y in 0..extent {
+    let (right, last) = (marked.width() - 1, marked.height() - 1);
+    for y in 0..top {
         marked.put_pixel(right, y, PINK);
-        marked.put_pixel(right, bottom - y, PINK);
+    }
+    for y in 0..bottom {
+        marked.put_pixel(right, last - y, PINK);
     }
     marked
 }

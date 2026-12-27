@@ -66,6 +66,19 @@ describe("порядок слоёв", () => {
     await undo().click();
   });
 
+  test("строка, положенная рядом с рядом панели, выходит из своего ряда и остаётся на месте", async () => {
+    const depth = (name) => row(name).evaluate((node) => getComputedStyle(node).getPropertyValue("--depth"));
+    const [was, top] = [await piece("mute").boundingBox(), await names()];
+    assert.notEqual(await depth("Мьют"), "0");
+    // Первая строка списка — ряд самой панели: над ним только панель.
+    await drop(row("Мьют"), row(top[0]), 0.1);
+    await until(async () => (await depth("Мьют")) === "0", "мьют остался в ряду");
+    const now = await piece("mute").boundingBox();
+    assert.ok(Math.abs(now.x - was.x) < 1.5 && Math.abs(now.y - was.y) < 1.5, "мьют сдвинулся");
+    await undo().click();
+    await until(async () => (await depth("Мьют")) !== "0", "отмена не вернула мьют в ряд");
+  });
+
   test("у последней строки ряда левый край означает «после ряда»", async () => {
     await drop(row("Мьют"), row("Запись"), 0.8, 8);
     const known = await names();

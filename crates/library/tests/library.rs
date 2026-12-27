@@ -5,8 +5,9 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 
 use art::Plan;
+use catalog::Panel;
 use library::{IconError, Iconify, Item, Library, Part, SIGN_SETS};
-use project::{Credit, File, Icon, Palette, Project, Role, Shape};
+use project::{Credit, File, Glyph, Icon, Palette, Project, Role, Shape};
 use theme_io::Color;
 
 fn builtin() -> Vec<Item> {
@@ -118,6 +119,7 @@ fn every_builtin_look_can_be_drawn() {
             Shape::Row(_) => 4,
             Shape::Plate(_) => 5,
             Shape::Item(_) => 6,
+            Shape::Scroll(_) => 7,
         });
         let sample = art::sample(&shape, &Palette::default());
         assert!(
@@ -126,7 +128,7 @@ fn every_builtin_look_can_be_drawn() {
             item.names.0
         );
     }
-    assert_eq!(kinds.len(), 7, "заготовки есть для всех родов");
+    assert_eq!(kinds.len(), 8, "заготовки есть для всех родов");
     let names: Vec<_> = builtin().into_iter().map(|item| item.names).collect();
     assert!(
         names
@@ -304,12 +306,40 @@ fn showcase_is_a_theme_of_its_own() {
 }
 
 #[test]
+fn cube_is_the_studio_rebuilt_after_another_program() {
+    let (cube, studio) = (library::cube(), library::studio());
+    assert_eq!(cube.name, "Куб");
+    assert_eq!(cube.problems(), []);
+    assert_ne!(cube.palette, studio.palette);
+    // Вместо иконок на главных кнопках буквы.
+    let letter = |image: &str| {
+        cube.art
+            .images
+            .get(image)
+            .and_then(|picture| picture.glyph.clone())
+    };
+    assert_eq!(letter("track_mute_off"), Some(Glyph::Text("M".to_owned())));
+    assert_eq!(letter("track_solo_on"), Some(Glyph::Text("S".to_owned())));
+    // Новых рисунков из файлов тема не добавила: всё сделано видами редактора.
+    let mut files = cube.art.files.iter();
+    assert!(files.all(|(name, file)| studio.art.files.get(name) == Some(file)));
+    assert!(cube.font_files.is_empty());
+    // Панели не красятся в цвет трека: его несут блок с номером и имя в микшере.
+    let stripe = cube.panels[&Panel::Track]
+        .elements
+        .iter()
+        .find(|element| element.id == "custom.stripe");
+    assert!(stripe.is_some());
+}
+
+#[test]
 fn studio_is_a_theme_with_its_own_drawings() {
     let (studio, starter) = (library::studio(), Project::starter());
     assert_eq!(studio.name, "Студия");
     assert_eq!(studio.problems(), []);
     assert_ne!(studio.palette, starter.palette);
-    // Иконки и движки фейдеров нарисованы для темы и лежат в ней самой.
+    // Иконки, два движка фейдеров и панорама микшера нарисованы для темы и лежат в
+    // ней самой.
     assert!(studio.art.signs.len() > 50);
     assert!(
         studio
@@ -318,7 +348,7 @@ fn studio_is_a_theme_with_its_own_drawings() {
             .values()
             .all(|file| studio.art.files.contains_key(file))
     );
-    assert_eq!(studio.art.files.len(), studio.art.signs.len() + 2);
+    assert_eq!(studio.art.files.len(), studio.art.signs.len() + 3);
     // Шрифт REAPER носит с собой: в тему он не вложен.
     assert!(studio.fonts.iter().all(|font| font.face == "Inter"));
     assert!(studio.font_files.is_empty());

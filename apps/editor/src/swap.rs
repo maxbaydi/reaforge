@@ -24,7 +24,7 @@ use crate::text::t;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Goal {
     Element(Panel, String),
-    /// Кнопка вне панелей: имя её картинки.
+    /// Кнопка или фон вне панелей: имя картинки.
     Button(String),
 }
 
@@ -52,11 +52,15 @@ impl Editor {
     /// Картинка кнопки, которую сейчас видно. Состояние, выбранное во вкладке
     /// «Вид», важнее показанного. `None` — это не кнопка.
     pub fn shown_button(&self, goal: &Goal) -> Option<String> {
+        let slots = self.slots.read();
         let id = match goal {
-            Goal::Button(image) => return Some(image.clone()),
+            Goal::Button(image) => {
+                let mut slots = slots.iter();
+                let is_button = |slot: &Slot| slot.image == *image && slot.format == Format::Button;
+                return slots.any(is_button).then(|| image.clone());
+            }
             Goal::Element(_, id) => id,
         };
-        let slots = self.slots.read();
         let own = slots.iter();
         let own = own.filter(|slot| slot.element == *id && slot.format == Format::Button);
         let own: Vec<String> = own.map(|slot| slot.image.clone()).collect();
@@ -174,10 +178,12 @@ impl Editor {
             self.change_sign(&images, &Sign::Own(name, file));
             return Ok(());
         }
-        let Goal::Element(_, id) = goal else {
-            return Ok(());
+        let image = match goal {
+            Goal::Element(_, id) => {
+                main_slot(&self.slots.read(), id).map(|slot| slot.image.clone())
+            }
+            Goal::Button(image) => Some(image.clone()),
         };
-        let image = main_slot(&self.slots.read(), id).map(|slot| slot.image.clone());
         if let Some(image) = image {
             let (name, file) = files::read_picture(path, false)?;
             self.change_drawing(&[image], &name, file);

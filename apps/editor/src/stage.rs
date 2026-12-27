@@ -38,7 +38,8 @@ struct Example {
     color: Color,
 }
 
-/// Первый — обычный трек без особых состояний.
+/// Первый — обычный трек без особых состояний. Цвета чистые и яркие, какими треки
+/// красят в жизни: на приглушённых тему легко счесть блёклой.
 const EXAMPLES: [Example; 3] = [
     Example {
         who: Who {
@@ -47,7 +48,7 @@ const EXAMPLES: [Example; 3] = [
         },
         flags: &[],
         on: &[],
-        color: Color::new(0x3f, 0x8f, 0xc9),
+        color: Color::new(0x2f, 0x8f, 0xe8),
     },
     Example {
         who: Who {
@@ -56,7 +57,7 @@ const EXAMPLES: [Example; 3] = [
         },
         flags: &[Flag::Colored, Flag::HasEffects],
         on: &["solo"],
-        color: Color::new(0x4f, 0xa3, 0x6b),
+        color: Color::new(0x1f, 0xbf, 0x6a),
     },
     Example {
         who: Who {
@@ -65,7 +66,7 @@ const EXAMPLES: [Example; 3] = [
         },
         flags: &[Flag::Selected, Flag::Armed, Flag::HasEffects],
         on: &[],
-        color: Color::new(0xb4, 0x5f, 0xd0),
+        color: Color::new(0xc8, 0x3c, 0xf0),
     },
 ];
 /// Сколько треков на общем холсте.
@@ -105,8 +106,6 @@ pub struct Stage {
     /// Меньшее увеличение, с которым широкая панель входит в окно.
     fitted: Option<u8>,
     whole_zoom: u8,
-    /// Названия клипов внутри клипа, а не над ним: это выбирают в самом REAPER.
-    pub names_inside: bool,
     /// Ширина, которую окно программы отводит холсту, в точках экрана.
     pub room: f32,
     /// У каждой панели свои размеры и состояние: они сохраняются, пока
@@ -149,7 +148,6 @@ impl Stage {
             zoom: ZOOMS[1],
             fitted: None,
             whole_zoom: ZOOMS[0],
-            names_inside: false,
             room: USUAL_ROOM,
             states,
             colors: EXAMPLES.map(|example| example.color),
@@ -171,7 +169,6 @@ impl Stage {
             whole: self.whole,
             zoom: self.zoom,
             whole_zoom: self.whole_zoom,
-            names_inside: self.names_inside,
             room: self.room,
             ..Self::new(project)
         }
@@ -435,6 +432,7 @@ mod tests {
         let tint = Tint {
             plain: 76,
             selected: 153,
+            shade: 0,
         };
         editing::set_tint(&mut project, Panel::Mixer, tint);
         assert!(shows_colors(&project));

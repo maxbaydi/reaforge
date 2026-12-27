@@ -6,7 +6,8 @@ use dioxus::prelude::*;
 use theme_io::Color;
 
 use crate::canvas::is_primary;
-use crate::editor::editor;
+use crate::editor::{Notice, editor};
+use crate::icon::{self, Icon};
 use crate::input::{Input, Kind};
 use crate::text::t;
 
@@ -68,7 +69,24 @@ impl Tone {
 /// Сколько полей с кодом уже открыто: по номеру название находит свой код.
 static FIELDS: AtomicU32 = AtomicU32::new(0);
 
-/// Цвет без прозрачности: образец, который открывает площадку, и код.
+/// Так страница отвечает, когда системной пипетки нет.
+const MISSING: &str = "none";
+
+/// Системная пипетка: человек щёлкает по любой точке экрана — по эталону, холсту
+/// или чужой программе. Отказ (Esc) — пустой ответ.
+const PIPETTE: &str = r#"
+if (!window.EyeDropper) {
+  dioxus.send("none");
+} else {
+  try {
+    dioxus.send((await new EyeDropper().open()).sRGBHex);
+  } catch {
+    dioxus.send("");
+  }
+}
+"#;
+
+/// Цвет без прозрачности: образец, который открывает площадку, код и пипетка.
 #[component]
 pub fn ColorField(name: String, value: Color, onchange: EventHandler<Color>) -> Element {
     let editor = editor();
@@ -80,6 +98,29 @@ pub fn ColorField(name: String, value: Color, onchange: EventHandler<Color>) -> 
         let id = id.clone();
         move |_| {
             document::eval(&format!(r#"document.getElementById("{id}").select()"#));
+        }
+    };
+    let pipette = t("пипетка", "eyedropper");
+    let pick = move |_| async move {
+        let mut screen = document::eval(PIPETTE);
+        match screen.recv::<String>().await.as_deref() {
+            Ok(MISSING) => {
+                let message = t(
+                    "Пипетка недоступна в этой системе",
+                    "The eyedropper is not available on this system",
+                );
+                let mut notice = editor.notice;
+                notice.set(Some(Notice::Failure(message.to_owned())));
+            }
+            Ok(code) => {
+                // Отказ приходит пустой строкой: она не цвет.
+                if let Ok(color) = code.parse() {
+                    editor.finish();
+                    onchange.call(color);
+                    editor.finish();
+                }
+            }
+            Err(_) => {}
         }
     };
     rsx! {
@@ -103,6 +144,13 @@ pub fn ColorField(name: String, value: Color, onchange: EventHandler<Color>) -> 
                         }
                     },
                     onchange: move |_| editor.finish(),
+                }
+                button {
+                    class: "pipette",
+                    title: t("Взять цвет с экрана", "Pick a color from the screen"),
+                    "aria-label": "{name}: {pipette}",
+                    onclick: pick,
+                    Icon { drawing: icon::PIPETTE }
                 }
             }
         }

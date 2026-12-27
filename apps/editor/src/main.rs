@@ -13,12 +13,16 @@ mod apply;
 mod buttons;
 mod canvas;
 mod colors;
+mod crop;
 mod document;
+mod donors;
 mod drag;
+mod drawings;
 mod editor;
 mod fields;
 mod files;
 mod find;
+mod focus;
 mod font;
 mod fonts;
 mod glyph;
@@ -38,10 +42,14 @@ mod mock;
 mod more;
 mod mouse;
 mod names;
+mod overlay;
 mod paint;
 mod picker;
+mod pictures;
 mod property;
 mod quick;
+mod reaper;
+mod reference;
 mod rules;
 mod scene;
 mod score;
@@ -54,6 +62,7 @@ mod signs;
 mod skins;
 mod snapshot;
 mod sources;
+mod spot;
 mod staff;
 mod stage;
 mod stand;
@@ -79,6 +88,9 @@ const MIN_SIZE: LogicalSize<f64> = LogicalSize::new(1080.0, 600.0);
 /// Значок окна: точки рисует `build.rs`.
 const ICON: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/icon.rgba"));
 const ICON_SIZE: &str = env!("ICON_SIZE");
+/// С этой переменной окно не показывается: сценарии и съёмка уроков не мешают
+/// работать за тем же компьютером.
+const HIDDEN: &str = "REAFORGE_HIDDEN";
 /// Папка движка страниц внутри папки данных. Установщик удаляет только её:
 /// настройки и заготовки остаются.
 const BROWSER: &str = "webview";
@@ -88,12 +100,19 @@ fn icon() -> Option<Icon> {
     Icon::from_rgba(ICON.to_vec(), side, side).ok()
 }
 
+/// Параметры встроенного браузера Windows. Первый — тот, что задаёт сама библиотека
+/// окна: свой список заменяет её список целиком. Второй объявляет страницу окна
+/// безопасной: без этого браузер не даёт ей системную пипетку.
+const BROWSER_ARGUMENTS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+     --unsafely-treat-insecure-origin-as-secure=http://dioxus.index.html";
+
 fn main() {
     let window = WindowBuilder::new()
         .with_title("ReaForge")
         .with_window_icon(icon())
         .with_inner_size(SIZE)
         .with_min_inner_size(MIN_SIZE)
+        .with_visible(std::env::var_os(HIDDEN).is_none())
         .with_always_on_top(false);
     let styles = format!(
         "<style>{}{}</style>",
@@ -105,6 +124,7 @@ fn main() {
         .with_menu(None)
         .with_background_color(BACKGROUND)
         .with_data_directory(settings::folder().join(BROWSER))
+        .with_windows_browser_args(BROWSER_ARGUMENTS)
         .with_custom_head(styles);
     LaunchBuilder::new().with_cfg(config).launch(app::App);
 }

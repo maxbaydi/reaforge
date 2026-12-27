@@ -135,7 +135,7 @@ describe("поиск и замена иконок", () => {
   });
 
   test("на странице тулбара меняются все состояния кнопки", async () => {
-    await button("Тулбар и кнопки").click();
+    await button("Кнопки и фоны окон").click();
     const image = (name) => `[data-image=${name}]`;
     const shown = (name) => picture(`${image(name)} .rf-picture`);
     await page.locator(image("toolbar_grid_on")).click();

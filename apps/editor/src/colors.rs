@@ -4,11 +4,12 @@ use dioxus::prelude::*;
 use project::{Area, ColorKey, Paint, Project, color_key, color_keys};
 
 use crate::editor::editor;
-use crate::fields::{Choice, Source};
-use crate::icon::{self, IconButton};
+use crate::fields::Source;
+use crate::icon::{self, Icon, IconButton};
 use crate::input::Input;
 use crate::more::More;
 use crate::paint::PaintField;
+use crate::reaper::ViewList;
 use crate::signs;
 use crate::skins::{ItemPresets, ItemShape};
 use crate::text::t;
@@ -58,6 +59,7 @@ pub fn Areas() -> Element {
                         search.area = area;
                         search.text.clear();
                         search.key = None;
+                        search.picture = None;
                     },
                     {signs::area(area)}
                 }
@@ -138,13 +140,19 @@ pub fn ColorList() -> Element {
         for key in keys.iter().copied() {
             {field(key)}
         }
+        if let Some(image) = current.picture {
+            button { class: "add", onclick: move |_| editor.focus_button(image),
+                Icon { drawing: icon::ADD }
+                {t("Рисунок вместо цвета", "A picture instead of the color")}
+            }
+        }
         if keys.is_empty() && !text.is_empty() {
             p { class: "hint", {t("Такого цвета нет.", "There is no such color.")} }
         }
         More {
             if is_clip {
                 ItemShape { is_main: false }
-                NamePlace {}
+                ViewList {}
             }
             section {
                 Input {
@@ -157,42 +165,6 @@ pub fn ColorList() -> Element {
             for key in rest.iter().copied() {
                 {field(key)}
             }
-        }
-    }
-}
-
-/// Где на холсте стоит название клипа. В тему это не входит: место выбирают в
-/// настройках REAPER.
-#[component]
-fn NamePlace() -> Element {
-    let mut stage = editor().stage;
-    let current = stage.read();
-    if !current.whole {
-        return rsx! {};
-    }
-    let places = [
-        (false, t("Над клипом", "Above the clip")),
-        (true, t("Внутри", "Inside")),
-    ];
-    rsx! {
-        div { class: "field",
-            span { {t("Название на холсте", "Name on the canvas")} }
-            div { class: "choices",
-                for (is_inside , name) in places {
-                    Choice {
-                        key: "{name}",
-                        name,
-                        chosen: current.names_inside == is_inside,
-                        onclick: move |_| stage.write().names_inside = is_inside,
-                    }
-                }
-            }
-        }
-        p { class: "hint",
-            {t(
-                "Место названия и отступ от края задаёт сам REAPER. Над клипом или внутри — переключает его действие «Toggle displaying labels above/within media items».",
-                "REAPER itself sets the place of the name and its margin. Its action “Toggle displaying labels above/within media items” moves it.",
-            )}
         }
     }
 }

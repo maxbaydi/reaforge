@@ -105,6 +105,40 @@ fn the_selected_clip_has_a_frame_of_its_own() {
 }
 
 #[test]
+fn the_selected_clip_is_lighter() {
+    // Белая вуаль ложится под волну: клип светлеет, волна остаётся тёмной.
+    const SHARE: f32 = 0.4;
+    let skin = ItemSkin {
+        selected_light: SHARE,
+        ..round()
+    };
+    let project = with(skin);
+    let middle = |name, scale| {
+        let image = sprite(&project, name, scale);
+        image.get_pixel(image.width() / 2, image.height() / 2).0
+    };
+    for scale in Scale::ALL {
+        assert_eq!(middle(CLIP, scale)[3], CLEAR);
+        let [red, green, blue, veil] = middle(SELECTED, scale);
+        assert_eq!([red, green, blue], [255, 255, 255]);
+        assert_eq!(veil, (SHARE * 255.0).round() as u8);
+    }
+    // Уголки остаются цвета аранжировки: вуаль лежит только на клипе.
+    let image = sprite(&project, SELECTED, Scale::Normal);
+    assert_eq!(image.get_pixel(0, 0).0, arrange(&project));
+}
+
+#[test]
+fn a_clip_is_not_lighter_until_asked() {
+    let project = with(round());
+    let image = sprite(&project, SELECTED, Scale::Normal);
+    assert_eq!(
+        image.get_pixel(image.width() / 2, image.height() / 2)[3],
+        CLEAR
+    );
+}
+
+#[test]
 fn files_are_written_for_every_screen_scale() {
     let files = files(&with(round()));
     let names: Vec<&str> = files.keys().map(String::as_str).collect();

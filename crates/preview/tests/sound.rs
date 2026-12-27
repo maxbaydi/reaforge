@@ -1,7 +1,7 @@
 //! Волна и огибающая для холста: похожи на настоящую запись и не меняются от
 //! показа к показу.
 
-use preview::{Curve, Peak, Voice, outline, peaks};
+use preview::{Curve, Peak, Voice, outline, peaks, rectified};
 
 const COLUMNS: usize = 240;
 const VOICES: [Voice; 3] = [Voice::Drums, Voice::Bass, Voice::Vocals];
@@ -149,6 +149,40 @@ fn an_outline_is_closed_around_its_channel() {
 fn nothing_to_draw_is_an_empty_outline() {
     assert_eq!(outline(&peaks(Voice::Drums, 1, 0)), "");
     assert_eq!(outline(&[]), "");
+    assert_eq!(rectified(&[]), "");
+}
+
+/// Так REAPER рисует волну с включённым «Rectify peaks»: каждый канал растёт от
+/// своей нижней линии, и громкий звук занимает всю высоту канала.
+#[test]
+fn a_rectified_wave_grows_from_the_bottom_of_its_channel() {
+    for voice in VOICES {
+        let channels = peaks(voice, 1, COLUMNS);
+        let path = rectified(&channels);
+        let parts: Vec<&str> = path.split_inclusive('Z').collect();
+        assert_eq!(parts.len(), channels.len(), "{voice:?}: контур на канал");
+        let height = 100.0 / parts.len() as f32;
+        for (index, part) in parts.iter().enumerate() {
+            let points = points(part);
+            let (top, bottom) = (height * index as f32, height * (index + 1) as f32);
+            assert!(
+                points.iter().all(|(_, y)| (top..=bottom).contains(y)),
+                "{voice:?}: канал {index} вышел за свою полосу"
+            );
+            // Контур начинается и кончается на нижней линии канала.
+            let (first, last) = (points[0], points[points.len() - 1]);
+            assert_eq!((first.1, last.1), (bottom, bottom), "{voice:?}");
+            // Самый громкий столбец поднимается выше середины канала: у обычной
+            // волны верхняя половина туда не доходит.
+            let highest = points.iter().map(|(_, y)| *y).fold(f32::MAX, f32::min);
+            let loudest = channels[index].iter().map(loudness).fold(0.0, f32::max);
+            let expected = bottom - loudest * height;
+            assert!(
+                (highest - expected).abs() < 0.1,
+                "{voice:?}: {highest} и {expected}"
+            );
+        }
+    }
 }
 
 #[test]

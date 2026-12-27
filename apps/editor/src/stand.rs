@@ -11,6 +11,7 @@ use walter::Area;
 use crate::canvas::{adds, grab, is_primary, point};
 use crate::drag::Action;
 use crate::editor::editor;
+use crate::reaper;
 use crate::scene::arrange;
 use crate::swap::Goals;
 use crate::text::t;
@@ -51,6 +52,12 @@ pub fn Stand(panel: Panel, #[props(default)] example: usize) -> Element {
     let (scale, zoom, who, has_width) = stage();
     let shown = shown.read();
     let (state, pieces) = &*shown;
+    // Списки, которые в REAPER выключены его настройками, полоса не показывает.
+    let hidden = reaper::hidden_lists(editor.document.read().project());
+    let mut drawn = pieces.clone();
+    for piece in &mut drawn {
+        piece.lists.retain(|list| !hidden.contains(&list.id));
+    }
     let size = f32::from(zoom) * scale.factor();
     // Нажатие сначала открывает панель, а потом работает как обычно.
     let mut open = move || {
@@ -84,7 +91,7 @@ pub fn Stand(panel: Panel, #[props(default)] example: usize) -> Element {
                     scale,
                     width: state.width,
                     height: state.height,
-                    pieces: pieces.clone(),
+                    pieces: drawn,
                     fonts: editor.fonts.read().clone(),
                     gallery: gallery.clone(),
                     flags: state.flags.clone(),

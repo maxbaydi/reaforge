@@ -187,9 +187,23 @@ impl Kind {
         self.slot(Property::X).is_some()
     }
 
+    pub fn is_meter(self) -> bool {
+        matches!(
+            self,
+            Self::TrackMeter | Self::MasterMeter | Self::MasterMixerMeter
+        )
+    }
+
     /// Можно ли задать элементу это свойство.
     pub fn accepts(self, property: Property) -> bool {
         match property {
+            // Цифры рядом с индикатором — надписи темы: у них есть шрифт и цвет,
+            // хотя сам индикатор в REAPER их не знает.
+            Property::Marks | Property::MarksWidth | Property::Font | Property::Color
+                if self.is_meter() =>
+            {
+                true
+            }
             Property::Visible | Property::Grow | Property::Stretch => self.is_placed(),
             Property::Gap | Property::CrossAlign => self == Self::Group,
             Property::Align if self == Self::Group => true,

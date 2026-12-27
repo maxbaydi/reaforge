@@ -1,17 +1,16 @@
 //! Виды и картинки темы.
 
-use catalog::{Format, window_images};
-use project::{Paint, Picture, PlateSkin, Project, Shape, Skin, suits};
+use catalog::{Format, SCROLLBAR, window_image};
+use project::{Paint, Picture, PlateSkin, Project, ScrollSkin, Shape, Skin, suits};
 
 /// Вид, которым рисуется картинка: свой, вид её окна или общий. У фонов общего
 /// вида нет: пластину каждому выбирают отдельно.
 pub fn skin_for<'a>(project: &'a Project, image: &str, format: Format) -> Option<&'a Skin> {
     let art = &project.art;
-    let own = art.images.get(image).and_then(|own| own.skin.as_ref());
-    let name = own.or_else(|| {
-        let known = window_images().find(|known| known.name == image)?;
-        art.windows.get(&known.window)
-    });
+    let own = art.images.get(image);
+    let own = own.or_else(|| art.images.get(art.base_of(image)?));
+    let own = own.and_then(|own| own.skin.as_ref());
+    let name = own.or_else(|| art.window_skin(image));
     if format == Format::Backdrop && name.is_none() {
         return None;
     }
@@ -20,17 +19,36 @@ pub fn skin_for<'a>(project: &'a Project, image: &str, format: Format) -> Option
 }
 
 /// Меняет картинки. Записи без отличий от общего вида и рисунки, которые стали
-/// не нужны, в проекте не остаются.
+/// не нужны, в проекте не остаются. Картинка, вместо которой REAPER брал другую,
+/// начинает с её вида.
 pub fn change_pictures(
     project: &mut Project,
     images: &[String],
     mut change: impl FnMut(&mut Picture),
 ) {
-    let known = &mut project.art.images;
+    let art = &mut project.art;
     for image in images {
-        change(known.entry(image.clone()).or_default());
+        let base = art.base_of(image).and_then(|base| art.images.get(base));
+        let usual = base.cloned().unwrap_or_default();
+        let mut picture = art.images.remove(image).unwrap_or_else(|| usual.clone());
+        change(&mut picture);
+        if picture != usual {
+            art.images.insert(image.clone(), picture);
+        }
     }
-    known.retain(|_, picture| *picture != Picture::default());
+    art.tidy();
+}
+
+/// Возвращает картинкам обычный знак и рисунок. Те, без которых REAPER обходится,
+/// тема перестаёт задавать совсем.
+pub fn restore_pictures(project: &mut Project, images: &[String]) {
+    change_pictures(project, images, |picture| {
+        picture.glyph = None;
+        picture.file = None;
+    });
+    let is_extra = |image: &str| window_image(image).is_some_and(|known| known.is_extra);
+    let known = &mut project.art.images;
+    known.retain(|image, _| !(is_extra(image) && images.contains(image)));
     project.art.tidy();
 }
 
@@ -138,8 +156,8 @@ pub fn is_shared(project: &Project, id: &str, images: &[String]) -> bool {
 }
 
 /// Красит картинки, не трогая остальных: если вид общий, у этих появляется своя
-/// копия. Фону без пластины достаётся новая, с именем `plate`.
-pub fn paint(project: &mut Project, images: &[String], format: Format, plate: &str, paint: Paint) {
+/// копия. Фону без пластины и прокрутке без вида достаётся новый, с именем `name`.
+pub fn paint(project: &mut Project, images: &[String], format: Format, name: &str, paint: Paint) {
     let Some(image) = images.first() else {
         return;
     };
@@ -149,7 +167,15 @@ pub fn paint(project: &mut Project, images: &[String], format: Format, plate: &s
         Some(_) => own_skin(project, images, format),
         None if format == Format::Backdrop => {
             let shape = Shape::Plate(PlateSkin::default());
-            Some(add_skin(project, images, plate, shape))
+            Some(add_skin(project, images, name, shape))
+        }
+        None if format == Format::Scrollbar => {
+            let shape = Shape::Scroll(ScrollSkin::default());
+            let common = add_skin(project, images, name, shape);
+            match images.iter().any(|image| image == SCROLLBAR) {
+                true => Some(common),
+                false => own_skin(project, images, format),
+            }
         }
         None => None,
     };

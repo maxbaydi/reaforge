@@ -1,21 +1,77 @@
 //! Из векторного рисунка — в пиксели.
 
-use std::sync::{Arc, LazyLock};
+use std::collections::BTreeMap;
+use std::fmt;
+use std::sync::{Arc, LazyLock, OnceLock};
 
-use image::RgbaImage;
-use project::File;
+use crate::fonts::{bundled_fonts, reaper_font_folders};
+use image::{RgbaImage, imageops};
+use project::{File, Fit, FontFile};
 use resvg::tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
 use resvg::usvg::fontdb::Database;
 use resvg::usvg::{self, FontdbResolver, ImageHrefResolver, Options, Resolvers, Tree};
 
-/// Системные шрифты. Загружаются, когда впервые понадобятся.
+/// Шрифты компьютера: системные и те, что REAPER носит с собой. Загружаются,
+/// когда впервые понадобятся.
 static FONTS: LazyLock<Arc<Database>> = LazyLock::new(|| {
     let mut fonts = Database::new();
     fonts.load_system_fonts();
+    for bytes in bundled_fonts(&reaper_font_folders()).into_values() {
+        fonts.load_font_data(bytes);
+    }
     Arc::new(fonts)
 });
 static FONT_RESOLVER: LazyLock<FontdbResolver> =
     LazyLock::new(|| FontdbResolver::new(|| FONTS.clone()));
+
+/// Шрифты, которыми пишет тема: шрифты компьютера и файлы самого проекта.
+#[derive(Clone, Default)]
+pub(crate) struct Fonts {
+    files: BTreeMap<String, FontFile>,
+    /// Собирается, когда теме впервые понадобилась надпись.
+    own: OnceLock<Arc<FontdbResolver>>,
+}
+
+impl Fonts {
+    pub fn new(files: &BTreeMap<String, FontFile>) -> Self {
+        Self {
+            files: files.clone(),
+            own: OnceLock::new(),
+        }
+    }
+
+    fn resolver(&self) -> &FontdbResolver {
+        if self.files.is_empty() {
+            return &FONT_RESOLVER;
+        }
+        self.own.get_or_init(|| {
+            let mut fonts = Database::clone(&FONTS);
+            for file in self.files.values() {
+                fonts.load_font_data(file.bytes().to_vec());
+            }
+            Arc::new(FontdbResolver::new(move || fonts))
+        })
+    }
+
+    /// Рисует SVG с надписями, который собрала сама программа.
+    pub fn render(&self, svg: &str) -> RgbaImage {
+        let tree = parse(svg, self.resolver()).expect("собственная разметка верна");
+        let size = tree.size().to_int_size();
+        Artwork::Vector(Box::new(tree)).image(size.width(), size.height())
+    }
+}
+
+impl PartialEq for Fonts {
+    fn eq(&self, other: &Self) -> bool {
+        self.files == other.files
+    }
+}
+
+impl fmt::Debug for Fonts {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_list().entries(self.files.keys()).finish()
+    }
+}
 
 /// Рисунок любого из поддерживаемых видов.
 pub(crate) enum Artwork {
@@ -26,7 +82,7 @@ pub(crate) enum Artwork {
 impl Artwork {
     pub fn open(file: &File) -> Result<Self, String> {
         match file.svg() {
-            Some(text) => parse(text).map(|tree| Self::Vector(Box::new(tree))),
+            Some(text) => parse(text, &FONT_RESOLVER).map(|tree| Self::Vector(Box::new(tree))),
             None => Pixmap::decode_png(file.bytes())
                 .map(Self::Raster)
                 .map_err(|error| error.to_string()),
@@ -67,13 +123,38 @@ impl Artwork {
         self.draw(&mut canvas, 0.0);
         pixels(&canvas)
     }
+
+    /// Рисунок, уложенный на место. `factor` — масштаб темы: точка текстуры
+    /// растёт вместе с ним.
+    pub fn fitted(&self, width: u32, height: u32, fit: Fit, factor: f32) -> RgbaImage {
+        let (own_width, own_height) = self.size();
+        let across = width as f32 / own_width;
+        let along = height as f32 / own_height;
+        let scale = match fit {
+            Fit::Stretch => return self.image(width, height),
+            Fit::Contain => across.min(along),
+            Fit::Cover => across.max(along),
+            Fit::Tile => factor,
+        };
+        let side = |length: f32| ((length * scale).round() as u32).max(1);
+        let drawing = self.image(side(own_width), side(own_height));
+        let mut image = RgbaImage::new(width, height);
+        match fit {
+            Fit::Tile => imageops::tile(&mut image, &drawing),
+            _ => {
+                let start = |whole: u32, part: u32| (i64::from(whole) - i64::from(part)) / 2;
+                let left = start(width, drawing.width());
+                let top = start(height, drawing.height());
+                imageops::replace(&mut image, &drawing, left, top);
+            }
+        }
+        image
+    }
 }
 
 /// Рисует SVG, который собрала сама программа. Его размер — в пикселях.
 pub(crate) fn render(svg: &str) -> RgbaImage {
-    let tree = parse(svg).expect("собственная разметка верна");
-    let size = tree.size().to_int_size();
-    Artwork::Vector(Box::new(tree)).image(size.width(), size.height())
+    Fonts::default().render(svg)
 }
 
 pub(crate) fn canvas(width: u32, height: u32) -> Pixmap {
@@ -104,14 +185,14 @@ pub fn is_solid(file: &File) -> bool {
     }
 }
 
-fn parse(svg: &str) -> Result<Tree, String> {
+fn parse(svg: &str, fonts: &FontdbResolver) -> Result<Tree, String> {
     let resolvers = Resolvers {
         // Рисунок темы не должен читать другие файлы компьютера.
         image_href: ImageHrefResolver {
             resolve_data: ImageHrefResolver::default_data_resolver(),
             resolve_string: Box::new(|_, _, _| None),
         },
-        font: &*FONT_RESOLVER,
+        font: fonts,
     };
     Tree::from_str(svg, &Options::default(), &resolvers)
         .map_err(|error: usvg::Error| error.to_string())

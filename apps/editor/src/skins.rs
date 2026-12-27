@@ -4,7 +4,7 @@ use base64::prelude::{BASE64_STANDARD, Engine};
 use catalog::Format;
 use dioxus::prelude::*;
 use library::{Item, Part};
-use project::{ItemSkin, Shape, Skin, suits};
+use project::{ItemSkin, Project, ScrollSkin, Shape, Skin, suits};
 
 use crate::editor::{Notice, editor};
 use crate::fields::Choice;
@@ -19,12 +19,33 @@ fn is_same_kind(a: &Shape, b: &Shape) -> bool {
     std::mem::discriminant(a) == std::mem::discriminant(b)
 }
 
+/// Имя вида, который появляется вместе с первой правкой.
+pub fn first_name(format: Format) -> &'static str {
+    match format {
+        Format::Scrollbar => t("Прокрутка", "Scrollbar"),
+        _ => t("Фон", "Background"),
+    }
+}
+
+/// Вид, которым нарисована картинка, и есть ли он в теме. Прокрутка без вида
+/// нарисована видом по умолчанию: первая же правка добавит его в тему.
+pub fn worn(project: &Project, image: &str, format: Format) -> Option<(Skin, bool)> {
+    if let Some(skin) = editing::skin_for(project, image, format) {
+        return Some((skin.clone(), true));
+    }
+    (format == Format::Scrollbar).then(|| {
+        let id = first_name(format).to_owned();
+        let shape = Shape::Scroll(ScrollSkin::default());
+        (Skin { id, shape }, false)
+    })
+}
+
 /// Главное в виде выбранного: заготовки, цвет, скругление и то, что изменится.
 #[component]
 pub fn SkinBasics(format: Format, images: Vec<String>) -> Element {
     let editor = editor();
     let document = editor.document.read();
-    let Some(skin) = editing::skin_for(document.project(), &images[0], format).cloned() else {
+    let Some((skin, is_known)) = worn(document.project(), &images[0], format) else {
         return rsx! {
             button { class: "add", onclick: move |_| add_skin(&images, format),
                 Icon { drawing: icon::ADD }
@@ -35,7 +56,9 @@ pub fn SkinBasics(format: Format, images: Vec<String>) -> Element {
     rsx! {
         Presets { skin: skin.clone() }
         Settings { skin: skin.clone(), is_main: true }
-        Scope { id: skin.id, format, images }
+        if is_known {
+            Scope { id: skin.id, format, images }
+        }
     }
 }
 
@@ -45,7 +68,7 @@ pub fn SkinDetails(format: Format, images: Vec<String>) -> Element {
     let editor = editor();
     let document = editor.document.read();
     let project = document.project();
-    let Some(skin) = editing::skin_for(project, &images[0], format).cloned() else {
+    let Some((skin, is_known)) = worn(project, &images[0], format) else {
         // Фон без вида можно нарисовать пластиной, которая в теме уже есть.
         let has_choice = has_choice(project, format);
         return rsx! {
@@ -58,9 +81,11 @@ pub fn SkinDetails(format: Format, images: Vec<String>) -> Element {
         };
     };
     rsx! {
-        section {
-            Head { skin: skin.clone(),
-                ThemeLooks { format, images }
+        if is_known {
+            section {
+                Head { skin: skin.clone(),
+                    ThemeLooks { format, images }
+                }
             }
         }
         section {

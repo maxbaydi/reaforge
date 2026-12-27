@@ -8,10 +8,9 @@ use theme_io::Margins;
 use crate::brush::{ArtError, Brush, tinted};
 use crate::icons;
 use crate::paint::{
-    BLACK, Rect, Rgba, WHITE, darken, document, fade, fill, gradient, hex, ink_on, lighten,
+    BLACK, Flat, Rect, Rgba, WHITE, darken, document, fade, fill, gradient, hex, ink_on, lighten,
     opacity, stroke,
 };
-use crate::raster::render;
 use crate::sprite::{Overlay, Sprite, join};
 
 /// Насколько переход цвета сверху вниз заметен при полном объёме.
@@ -160,6 +159,12 @@ impl<'a> Look<'a> {
             width: inner_width,
             height: inner_height,
             radius,
+            flat: Flat {
+                left: skin.flat_left,
+                top: skin.flat_top,
+                right: skin.flat_right,
+                bottom: skin.flat_bottom,
+            },
         };
 
         let mut content = String::new();
@@ -200,7 +205,7 @@ impl<'a> Look<'a> {
             width + (extent.left + extent.right) as f32,
             height + (extent.top + extent.bottom) as f32,
         );
-        let mut image = render(&document(size.0, size.1, &content));
+        let mut image = self.brush.fonts.render(&document(size.0, size.1, &content));
         if let Glyph::File(file) = &self.glyph {
             self.stamp(&mut image, file, center, ink)?;
         }

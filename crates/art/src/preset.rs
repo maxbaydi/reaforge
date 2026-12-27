@@ -1,6 +1,6 @@
 //! Знак и цвет картинки, пока тема не задала свои.
 
-use catalog::{Format, Panel, window_images};
+use catalog::{Format, Panel, window_image, window_images};
 use project::{Icon, Role};
 
 /// Как выглядит кнопка в одном из состояний.
@@ -116,7 +116,8 @@ pub fn buttons() -> impl Iterator<Item = ButtonSign> {
                 .map(|(image, icon, state)| (image, icon, state == "on" || state.ends_with("-on")))
         })
     });
-    let windows = window_images().map(|known| {
+    let windows = window_images().filter(|known| known.format == Format::Button);
+    let windows = windows.map(|known| {
         let name = without_tone(known.name);
         let is_on = name.ends_with("_on") || name.ends_with("_sel");
         (known.name, window_preset(known.name).icon, is_on)
@@ -136,7 +137,17 @@ fn without_tone(name: &str) -> &str {
 /// Имя кнопки вне панелей без её состояния.
 pub(crate) fn window_stem(image: &str) -> &str {
     let name = without_tone(image);
-    let states = ["_on", "_off", "_sel", "_partial"];
+    let states = [
+        "_on",
+        "_off",
+        "_sel",
+        "_partial",
+        // Жёлоб с движком и два положения фазы.
+        "bg_horz",
+        "thumb_horz",
+        "_norm",
+        "_inv",
+    ];
     let mut stems = states.iter().filter_map(|state| name.strip_suffix(state));
     stems.next().unwrap_or(name)
 }
@@ -146,10 +157,37 @@ pub fn window_icon(image: &str) -> Option<Icon> {
     window_preset(image).icon
 }
 
+/// Знак кнопки панели, картинка которой так называется.
+fn panel_preset(image: &str) -> Option<Preset> {
+    let elements = Panel::ALL.into_iter().flat_map(catalog::elements);
+    let mut found = elements.filter_map(|element| {
+        let mut images = element.images.iter();
+        let own = images.find(|own| own.name == image)?;
+        Some(preset(element.id, own.state))
+    });
+    found.next()
+}
+
 /// Кнопки вне панелей — по имени картинки.
 pub(crate) fn window_preset(name: &str) -> Preset {
+    let base = window_image(name).and_then(|known| known.base);
+    if let Some(preset) = base.and_then(panel_preset) {
+        return preset;
+    }
     let name = without_tone(name);
     match name {
+        "midi_inline_noteview_rect" => off(Icon::PianoRoll),
+        "midi_inline_noteview_triangle" => off(Icon::Play),
+        "midi_inline_noteview_diamond" => off(Icon::Star),
+        "midi_inline_fold_none" => off(Icon::RowsFull),
+        "midi_inline_fold_unnamed" => off(Icon::RowsSmall),
+        "midi_inline_fold_unused_unnamed" => off(Icon::RowsTiny),
+        "midi_inline_fold_custom_view" => off(Icon::Visible),
+        "midi_inline_scroll" => off(Icon::Menu),
+        "midi_inline_close" => off(Icon::Close),
+        "monitor_fx_byp" => on(Icon::Effects, Role::Mute),
+        "monitor_fx_byp_byp" => on(Icon::Power, Role::Mute),
+        name if name.starts_with("transport_basis_") => off(Icon::Beat),
         "toolbar_new" => off(Icon::New),
         "toolbar_load" => off(Icon::Open),
         "toolbar_save" => off(Icon::Save),
@@ -198,6 +236,10 @@ fn switch(name: &str) -> Preset {
         None => (name.strip_suffix("_off").unwrap_or(name), false),
     };
     let (icon, lamp) = match stem {
+        "gen_midi" => (Icon::Notation, Role::Effects),
+        "midi_inline_ccwithitems" => (Icon::MoveEnvelopes, Role::Automation),
+        "monitor_fx" => (Icon::Effects, Role::Effects),
+        "monitor_fx_byp" => (Icon::Power, Role::Effects),
         "toolbar_metro" => (Icon::Metronome, Role::Accent),
         "toolbar_xfade" => (Icon::Crossfade, Role::Accent),
         "toolbar_group" => (Icon::Group, Role::Accent),
@@ -302,7 +344,7 @@ fn transport(element: &str, state: &str) -> Preset {
 
 #[cfg(test)]
 mod tests {
-    use catalog::Kind;
+    use catalog::{Format, Kind};
 
     use super::*;
 
@@ -317,7 +359,8 @@ mod tests {
                 }
             }
         }
-        for known in window_images().filter(|known| known.name != "toolbar_blank") {
+        let buttons = window_images().filter(|known| known.format == Format::Button);
+        for known in buttons.filter(|known| known.name != "toolbar_blank") {
             let preset = window_preset(known.name);
             assert!(preset.icon.is_some(), "{}", known.name);
         }

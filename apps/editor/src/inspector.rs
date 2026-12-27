@@ -2,10 +2,10 @@
 
 use catalog::{Kind, Panel, Property};
 use dioxus::prelude::*;
-use project::{Custom, Design, Flow};
+use project::{Custom, Design, Flow, Style, Value};
 
 use crate::editor::editor;
-use crate::fields::{SelectField, TextField};
+use crate::fields::{CheckField, SelectField, TextField};
 use crate::input::Input;
 use crate::more::More;
 use crate::names;
@@ -63,7 +63,8 @@ impl Section {
             Self::Place => 5,
             Self::Text => 3,
             Self::Group | Self::Fader | Self::List => 1,
-            Self::Frame | Self::Meter => 0,
+            Self::Meter => 2,
+            Self::Frame => 0,
         }
     }
 
@@ -116,6 +117,8 @@ impl Section {
                 P::ShowSends,
             ],
             Self::Meter => &[
+                P::Marks,
+                P::MarksWidth,
                 P::ChannelFit,
                 P::ChannelGap,
                 P::ReductionWidth,
@@ -179,6 +182,32 @@ pub fn kind(design: &Design, panel: Panel, id: &str) -> Kind {
     element.unwrap_or(Kind::Tint)
 }
 
+/// Есть ли сейчас смысл в свойстве. Шрифт, цвет и место нужны индикатору,
+/// только пока рядом с ним стоят цифры, а своему элементу — пока на нём есть
+/// надпись.
+pub fn is_needed(kind: Kind, style: &Style, own: Option<&Custom>, property: Property) -> bool {
+    let is_for_text = matches!(
+        property,
+        Property::Color
+            | Property::Font
+            | Property::Align
+            | Property::MarginLeft
+            | Property::MarginTop
+            | Property::MarginRight
+            | Property::MarginBottom
+    );
+    if is_for_text && own.is_some_and(|custom| custom.text.is_empty()) {
+        return false;
+    }
+    let side = style.props.get(&Property::Marks);
+    let has_marks = matches!(side, Some(Value::Number(side)) if *side != 0.0);
+    let is_for_marks = matches!(
+        property,
+        Property::Font | Property::Color | Property::MarksWidth
+    );
+    has_marks || !(kind.is_meter() && is_for_marks)
+}
+
 #[component]
 fn Properties(id: String, panel: Panel, design: Design) -> Element {
     let editor = editor();
@@ -196,6 +225,7 @@ fn Properties(id: String, panel: Panel, design: Design) -> Element {
     let is_shown = |property: Property| match property {
         // Доля места и растяжение что-то значат только внутри группы.
         Property::Grow | Property::Stretch => is_inside && kind.accepts(property),
+        _ if !is_needed(kind, style, own.as_ref(), property) => false,
         // Выравнивание группы — вдоль неё; у текста и списка — внутри строки.
         _ => kind.accepts(property),
     };
@@ -223,7 +253,7 @@ fn Properties(id: String, panel: Panel, design: Design) -> Element {
     let area = editor.areas.read().get(&id).filter(|_| !is_inside);
     let holds = area.filter(|_| kind.is_placed() && rule.is_none());
     rsx! {
-        if let Some(custom) = own {
+        if let Some(custom) = own.clone() {
             OwnPart { id: id.clone(), custom }
         }
         if let Some(group) = group {
@@ -320,7 +350,8 @@ fn OwnPart(id: String, custom: Custom) -> Element {
             }
         });
     };
-    let (set_text, set_action, set_hint) = (edit.clone(), edit.clone(), edit);
+    let (set_text, set_action) = (edit.clone(), edit.clone());
+    let (set_picture, set_hint) = (edit.clone(), edit);
     rsx! {
         section {
             TextField {
@@ -336,7 +367,16 @@ fn OwnPart(id: String, custom: Custom) -> Element {
                     set_action(&|custom| action.trim().clone_into(&mut custom.action));
                 },
             }
-            if !custom.action.is_empty() {
+            if custom.action.is_empty() {
+                CheckField {
+                    name: t("Рисунок под надписью", "Picture under the text"),
+                    value: custom.picture,
+                    onchange: move |is_shown| {
+                        set_picture(&|custom| custom.picture = is_shown);
+                        editor().finish();
+                    },
+                }
+            } else {
                 TextField {
                     name: t("Подсказка", "Hint"),
                     value: custom.hint.clone(),

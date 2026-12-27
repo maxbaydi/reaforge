@@ -5,7 +5,7 @@ use project::{Art, Glyph, Paint, Palette, Picture, SkinKind};
 
 use crate::paint::{Rgba, darken, lighten};
 use crate::preset::Preset;
-use crate::raster::Artwork;
+use crate::raster::{Artwork, Fonts};
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("рисунок «{file}» для картинки {image} не читается: {reason}")]
@@ -20,6 +20,8 @@ pub(crate) struct Brush<'a> {
     pub palette: &'a Palette,
     /// Шрифт надписей.
     pub font: &'a str,
+    /// Чем писать буквы: шрифты компьютера и файлы проекта.
+    pub fonts: &'a Fonts,
     pub image: &'a str,
     pub picture: Picture,
     pub preset: Preset,
@@ -70,6 +72,20 @@ impl Brush<'_> {
         let known = self.art.files.get(file);
         let known = known.ok_or_else(|| error("его нет в проекте".into()))?;
         Artwork::open(known).map_err(error)
+    }
+
+    /// Точки рисунка в его собственном размере.
+    pub fn pixels_of(&self, file: &str) -> Result<RgbaImage, ArtError> {
+        let known = self.art.files.get(file).filter(|file| file.svg().is_none());
+        match known.map(|file| image::load_from_memory(file.bytes())) {
+            // PNG читается без пересчёта прозрачности: точка в точку.
+            Some(Ok(image)) => Ok(image.into_rgba8()),
+            _ => {
+                let artwork = self.open(file)?;
+                let (width, height) = artwork.size();
+                Ok(artwork.image(width.round() as u32, height.round() as u32))
+            }
+        }
     }
 }
 

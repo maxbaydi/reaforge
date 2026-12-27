@@ -5,7 +5,7 @@ use dioxus::prelude::*;
 use project::{Parameter, Scale};
 
 use crate::editor::editor;
-use crate::fields::{Choice, SliderField};
+use crate::fields::{CheckField, Choice, SliderField};
 use crate::icon::{self, IconButton};
 use crate::input::{Input, Kind};
 use crate::more::More;
@@ -33,6 +33,23 @@ pub fn Show() -> Element {
                         onclick: move |_| stage.write().set_zoom(zoom),
                     }
                 }
+            }
+        }
+        section {
+            h2 { {t("Эталон", "Reference")} }
+            CheckField {
+                name: t("Эталон над холстом", "Reference above the canvas"),
+                value: editor().has_reference(),
+                onchange: move |shown| match shown {
+                    true => editor().show_reference(),
+                    false => editor().hide_reference(),
+                },
+            }
+            p { class: "hint",
+                {t(
+                    "Снимок программы, на которую должна быть похожа тема. Вставьте его (Ctrl+V) или выберите файл; цвета с него берёт пипетка.",
+                    "A screenshot of the program your theme should look like. Paste it (Ctrl+V) or choose a file; the eyedropper picks colors from it.",
+                )}
             }
         }
         More {

@@ -9,10 +9,12 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-use catalog::{Format, ITEM_IMAGES, Panel, SCROLLBAR, Window, window_images};
+use catalog::{
+    CUSTOM_PREFIX, Format, ITEM_IMAGES, Panel, SCROLLBAR, Window, window_image, window_images,
+};
 
 use crate::names::named;
-use crate::{File, Paint, Project, Skin, SkinKind};
+use crate::{FaderSkin, File, Paint, PlateSkin, Project, Skin, SkinKind};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -57,6 +59,43 @@ impl Art {
         suitable.next().cloned().unwrap_or_default()
     }
 
+    /// Вид, выбранный сразу всем кнопкам окна, в котором стоит эта.
+    pub fn window_skin(&self, image: &str) -> Option<&String> {
+        let known = window_image(image)?;
+        let is_button = known.format == Format::Button;
+        self.windows.get(&known.window).filter(|_| is_button)
+    }
+
+    /// Картинка, которую REAPER возьмёт вместо этой, если темы она не касается.
+    /// Общий вид окна касается всех его кнопок.
+    pub fn base_of(&self, image: &str) -> Option<&'static str> {
+        match self.window_skin(image) {
+            Some(_) => None,
+            None => window_image(image)?.base,
+        }
+    }
+
+    /// Тянется ли за движком с этой картинкой заливка. Свой рисунок движка её
+    /// не отменяет: заливка идёт от вида.
+    pub fn is_filled(&self, image: &str) -> bool {
+        let picture = self.images.get(image);
+        let skin = picture.and_then(|picture| picture.skin.as_deref());
+        self.skin::<FaderSkin>(skin).filled
+    }
+
+    /// Цвет фона самой панели: у выделенной он свой.
+    pub fn frame_paint(&self, panel: Panel, state: &str) -> Paint {
+        let mut images = catalog::frame(panel).images.iter();
+        let frame = images.find(|image| image.state == state);
+        let picture = frame.and_then(|frame| self.images.get(frame.name));
+        let own = picture.and_then(|picture| picture.face);
+        let usual = || match picture.and_then(|picture| picture.skin.as_deref()) {
+            Some(skin) => self.skin::<PlateSkin>(Some(skin)).face_of(state),
+            None => PlateSkin::default().face_of(state),
+        };
+        own.unwrap_or_else(usual)
+    }
+
     /// Добавляет рисунок и возвращает имя, под которым он записан. Другой
     /// рисунок с тем же именем остаётся: новый получает номер.
     pub fn add_file(&mut self, name: &str, file: File) -> String {
@@ -94,6 +133,37 @@ impl Art {
 }
 
 impl Project {
+    /// Убирает оформление своих элементов, которых в теме больше нет: таких
+    /// картинок REAPER не знает, и тему с ними было бы не применить.
+    pub fn tidy_images(&mut self) {
+        let left: BTreeSet<String> = self.own_images().map(|(image, _)| image).collect();
+        let is_own = |image: &str| {
+            let mut starts = Panel::ALL
+                .iter()
+                .map(|panel| catalog::custom_image(*panel, CUSTOM_PREFIX));
+            starts.any(|start| image.starts_with(&start))
+        };
+        let images = &mut self.art.images;
+        let before = images.len();
+        images.retain(|image, _| left.contains(image) || !is_own(image));
+        if images.len() < before {
+            self.art.tidy();
+        }
+    }
+
+    /// Имена картинок своих элементов. Без устройства — тех, которые картинку
+    /// сейчас не показывают: оформление может понадобиться снова.
+    pub(crate) fn own_images(&self) -> impl Iterator<Item = (String, Option<Format>)> {
+        self.panels.iter().flat_map(|(panel, design)| {
+            let own = design.elements.iter();
+            let own = own.filter(|element| element.custom.is_some());
+            own.map(|element| {
+                let image = catalog::custom_image(*panel, &element.id);
+                (image, element.image_format())
+            })
+        })
+    }
+
     /// Все картинки, которые тема может задать: встроенные и свои кнопки.
     pub(crate) fn image_formats(&self) -> BTreeMap<String, Format> {
         let known = Panel::ALL.into_iter().flat_map(|panel| {
@@ -104,11 +174,10 @@ impl Project {
                     .filter_map(|image| Some((image.name.to_owned(), image.format(element.kind)?)))
             })
         });
-        let custom = self.panels.iter().flat_map(|(panel, design)| {
-            let buttons = design.elements.iter().filter(|element| element.is_button());
-            buttons.map(|element| (catalog::custom_image(*panel, &element.id), Format::Button))
-        });
-        let windows = window_images().map(|image| (image.name.to_owned(), Format::Button));
+        let custom = self
+            .own_images()
+            .filter_map(|(image, format)| Some((image, format?)));
+        let windows = window_images().map(|image| (image.name.to_owned(), image.format));
         let scrollbar = (SCROLLBAR.to_owned(), Format::Scrollbar);
         let items = ITEM_IMAGES.map(|(_, name)| (name.to_owned(), Format::Item));
         known
@@ -138,9 +207,12 @@ pub struct Picture {
 }
 
 impl Picture {
-    /// Рисует картинку файлом. Остальные кадры прежнего рисунка остаются.
+    /// Рисует картинку файлом. Остальные кадры прежнего рисунка остаются, а
+    /// готовой картинкой REAPER она быть перестаёт: новый файл — один кадр.
     pub fn draw(&mut self, normal: String) {
-        self.file.get_or_insert_default().normal = normal;
+        let drawing = self.file.get_or_insert_default();
+        drawing.normal = normal;
+        drawing.ready = None;
     }
 
     /// Рисунки из [`Art::files`], которые нужны этой картинке.
@@ -168,6 +240,56 @@ pub struct Drawing {
     /// Часть ручки, которая поворачивается; `normal` остаётся на месте.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pointer: Option<String>,
+    /// `normal` — готовая картинка REAPER из другой темы: все её кадры сразу.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ready: Option<Ready>,
+    /// Как рисунок фона ложится на своё место.
+    #[serde(skip_serializing_if = "is_usual")]
+    pub fit: Fit,
+    /// Край фона, который REAPER не растягивает, в пикселях при 100 %.
+    #[serde(skip_serializing_if = "is_usual")]
+    pub edge: f32,
+    /// Рисунок жёлоба тянется целиком. Обычно — одна его середина.
+    #[serde(skip_serializing_if = "is_usual")]
+    pub whole: bool,
+}
+
+fn is_usual<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
+/// Как рисунок ложится на место с другими сторонами.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Fit {
+    /// Растянут до краёв.
+    #[default]
+    Stretch,
+    /// Виден целиком, стороны не искажены.
+    Contain,
+    /// Закрывает всё место, лишнее срезано.
+    Cover,
+    /// Повторяется в своём размере.
+    Tile,
+}
+
+impl Fit {
+    pub const ALL: [Self; 4] = [Self::Stretch, Self::Contain, Self::Cover, Self::Tile];
+}
+
+/// Готовая картинка REAPER: рисуется как есть, а не подгоняется под элемент.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Ready {
+    /// Во сколько раз картинка крупнее обычного размера: 1, 1.5 или 2.
+    pub scale: f32,
+    /// Края, которые REAPER не растягивает, в пикселях картинки: слева, сверху,
+    /// справа, снизу. У движка фейдера — выступы тени.
+    #[serde(default, skip_serializing_if = "is_whole")]
+    pub edges: [u32; 4],
+}
+
+fn is_whole(edges: &[u32; 4]) -> bool {
+    *edges == [0; 4]
 }
 
 impl Drawing {

@@ -102,6 +102,40 @@ fn survives_a_round_trip() {
 }
 
 #[test]
+fn a_clip_look_saved_before_lightening_reads_as_before() {
+    let json = SMALL.replace(
+        r#""skins": ["#,
+        r#""skins": [{"id": "Клип", "item": {"radius": 6}},"#,
+    );
+    let project = Project::from_json(&json).unwrap();
+    let Shape::Item(clip) = &project.art.skins[0].shape else {
+        panic!("первый вид — клип");
+    };
+    assert_eq!(clip.radius, 6.0);
+    assert_eq!(clip.selected_light, 0.0);
+}
+
+#[test]
+fn a_button_look_saved_before_joints_is_round() {
+    let json = SMALL.replace(
+        r#""skins": ["#,
+        r#""skins": [{"id": "Старая", "button": {"radius": 5}},"#,
+    );
+    let project = Project::from_json(&json).unwrap();
+    let Shape::Button(button) = &project.art.skins[0].shape else {
+        panic!("первый вид — кнопка");
+    };
+    assert_eq!(button.radius, 5.0);
+    let flats = [
+        button.flat_left,
+        button.flat_right,
+        button.flat_top,
+        button.flat_bottom,
+    ];
+    assert_eq!(flats, [false; 4]);
+}
+
+#[test]
 fn files_keep_vector_and_raster_pictures() {
     let svg = File::new(b"<svg/>".to_vec());
     assert_eq!(svg.svg(), Some("<svg/>"));

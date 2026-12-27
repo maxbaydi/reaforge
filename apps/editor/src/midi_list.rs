@@ -4,7 +4,7 @@
 use dioxus::prelude::*;
 
 use crate::midi::{BEATS, FIRST_BAR, MIDDLE_C, NOTES, Note, STEPS_IN_BEAT, State};
-use crate::mock::Spot;
+use crate::spot::Spot;
 
 /// Столбцы списка и их ширина в процентах.
 const COLUMNS: [(&str, f32); 7] = [

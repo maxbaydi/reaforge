@@ -9,8 +9,10 @@ publish.workspace = true
 
 [dependencies]
 catalog = { workspace = true }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
 project = { workspace = true }
 theme-io = { workspace = true }
+thiserror = "2.0.21"
 walter = { workspace = true }
 
 [lints]

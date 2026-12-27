@@ -1,6 +1,9 @@
 // Действия, из которых сложены рецепты готовых тем: то же, что нажимает в окне
 // пользователь.
 
+/** Страница картинок, которые стоят вне панелей. */
+const WINDOWS = "Кнопки и фоны окон";
+
 /** Действия в открытом окне редактора. */
 export function recipe(page) {
   const inspector = page.locator(".inspector");
@@ -14,6 +17,9 @@ export function recipe(page) {
   const row = (id) => page.locator(`.layers [data-layer="${id}"]`);
   const layer = async (id) => {
     await row(id).click();
+    // Выбор доходит до окна не сразу. Пока строка не отмечена, поля справа показывают
+    // прежний элемент, и набранное число склеилось бы с его значением.
+    await page.locator(`.layers [data-layer="${id}"][aria-pressed=true]`).waitFor();
   };
 
   /**
@@ -34,9 +40,11 @@ export function recipe(page) {
     await swatch.click();
     await colors.waitFor({ state: "detached" });
   };
+  /** Значение поля: флажок, число, цвет или `{ option }` — строка выпадающего списка. */
   const set = async (name, value) => {
     if (typeof value === "boolean") return field(name).setChecked(value);
     if (typeof value === "number") return field(name).fill(String(value));
+    if (value.option) return field(name).selectOption({ label: value.option });
     return paint(name, value);
   };
   const setAll = async (values) => {
@@ -69,5 +77,30 @@ export function recipe(page) {
     const found = inspector.locator(`[data-color=${key}]`);
     await paint((await found.locator(".swatch").getAttribute("aria-label")) ?? "", color, found);
   };
-  return { inspector, button, tab, field, panel, row, layer, paint, set, setAll, rename, look, common, wear, windowColor };
+  /** Настройка самого REAPER в списке «В самом REAPER»: он открыт вместе с видом клипа. */
+  const reaperView = (name, choice) =>
+    inspector.getByRole("group", { name, exact: true }).getByRole("button", { name: choice, exact: true }).click();
+  /** Картинка вне панелей: фон, клавиша или полоса прокрутки. */
+  const picture = async (name) => {
+    await panel(WINDOWS);
+    const tile = (state) => page.locator(`.windows [data-image="${name}"]${state}`);
+    await tile("").click();
+    await tile("[aria-pressed=true]").waitFor();
+    await tab("Вид");
+  };
+  /** Новый вид фона для этой картинки; остальные названные носят его же. */
+  const plate = async ([first, ...rest], name, values) => {
+    await picture(first);
+    await button("Добавить фон со скруглением").click();
+    await rename(name);
+    await setAll(values);
+    for (const image of rest) {
+      await picture(image);
+      await wear(name);
+    }
+  };
+  return {
+    inspector, button, tab, field, panel, row, layer, paint, set, setAll, rename, look, common, wear, windowColor,
+    reaperView, picture, plate,
+  };
 }

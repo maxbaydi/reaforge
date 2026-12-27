@@ -1,5 +1,5 @@
 //! «Цвет трека» у фона панели: сколько его подмешано к обычному треку и к
-//! выделенному.
+//! выделенному и насколько панель под ним затемнена.
 
 use dioxus::prelude::*;
 use editing::{TINTED, Tint};
@@ -31,11 +31,18 @@ pub fn TrackTint() -> Element {
         set(Tint {
             plain,
             selected: if is_same { plain } else { tint.selected },
+            ..tint
         });
     };
     let selected = move |value: f32| {
         set(Tint {
             selected: share(value),
+            ..tint
+        });
+    };
+    let shade = move |value: f32| {
+        set(Tint {
+            shade: share(value),
             ..tint
         });
     };
@@ -55,6 +62,14 @@ pub fn TrackTint() -> Element {
             min: 0.0,
             max: WHOLE,
             onchange: selected,
+        }
+        SliderField {
+            name: t("Затемнение под цветом", "Darken under the color"),
+            unit: "%",
+            value: percent(tint.shade),
+            min: 0.0,
+            max: WHOLE,
+            onchange: shade,
         }
     }
 }

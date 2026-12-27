@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{fs, io, thread};
 
+use crate::view::{self, Step};
+
 const SCRIPT: &str = include_str!("../lua/reaforge_bridge.lua");
 const SCRIPT_NAME: &str = "reaforge_bridge.lua";
 const REQUEST_NAME: &str = "request.txt";
@@ -79,19 +81,33 @@ impl<R: Runner> Bridge<R> {
     }
 
     pub fn info(&self) -> Result<ReaperInfo, BridgeError> {
-        self.request("info", Path::new(""))
+        self.request("info", "").map(info)
     }
 
     /// Включает тему или перечитывает её, если она уже включена.
     pub fn open_theme(&self, theme: &Path) -> Result<ReaperInfo, BridgeError> {
-        self.request("open", theme)
+        let theme = format!("theme={}\n", theme.display());
+        self.request("open", &theme).map(info)
     }
 
-    fn request(&self, command: &str, theme: &Path) -> Result<ReaperInfo, BridgeError> {
+    /// Доводит настройки вида REAPER до этих значений. Возвращает шаги, которые
+    /// вернут прежние значения: только для того, что изменилось.
+    pub fn set_view(&self, steps: &[Step]) -> Result<Vec<Step>, BridgeError> {
+        if steps.is_empty() {
+            return Ok(Vec::new());
+        }
+        let view = format!("view={}\n", view::write(steps));
+        let mut answer = self.request("view", &view)?;
+        let undo = answer.remove("undo").unwrap_or_default();
+        view::read(&undo).ok_or_else(|| BridgeError::Refused(format!("непонятный ответ: {undo}")))
+    }
+
+    /// Передаёт команду и её поля — строки `имя=значение`.
+    fn request(&self, command: &str, fields: &str) -> Result<Answer, BridgeError> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let request = self.dir.join(REQUEST_NAME);
         let result = self.dir.join(format!("result-{id}.txt"));
-        let text = format!("id={id}\ncommand={command}\ntheme={}\n", theme.display());
+        let text = format!("id={id}\ncommand={command}\n{fields}");
         fs::write(&request, text).map_err(io_error(&request))?;
 
         let deadline = Instant::now() + self.timeout;
@@ -101,7 +117,7 @@ impl<R: Runner> Bridge<R> {
         // Файлы обмена одноразовые; если удалить не вышло, они не помешают.
         let _ = fs::remove_file(&request);
         let _ = fs::remove_file(&result);
-        parse(answer?)
+        accepted(answer?)
     }
 
     /// Передаёт скрипт; если REAPER ещё загружается, ждёт его.
@@ -143,16 +159,22 @@ fn complete(text: String) -> Option<Answer> {
     )
 }
 
-fn parse(mut answer: Answer) -> Result<ReaperInfo, BridgeError> {
+/// Ответ, если REAPER выполнил команду.
+fn accepted(mut answer: Answer) -> Result<Answer, BridgeError> {
     let mut field = |name: &str| answer.remove(name).unwrap_or_default();
     if field("status") != "ok" {
         return Err(BridgeError::Refused(field("message")));
     }
-    Ok(ReaperInfo {
+    Ok(answer)
+}
+
+fn info(mut answer: Answer) -> ReaperInfo {
+    let mut field = |name: &str| answer.remove(name).unwrap_or_default();
+    ReaperInfo {
         version: field("version"),
         resources: field("resources").into(),
         theme: field("theme").into(),
-    })
+    }
 }
 
 fn io_error(path: &Path) -> impl FnOnce(io::Error) -> BridgeError {

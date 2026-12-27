@@ -72,24 +72,38 @@ export function dataFolder(settings = {}) {
 }
 
 /**
- * Открывает редактор. Окно не показывается и не забирает фокус.
- * @param {{ file?: string, data?: string, icons?: string }} options файл проекта,
- *   папка данных, которая остаётся после закрытия, и адрес каталога иконок
+ * Окно редактора в тестах скрыто, а скрытой странице браузер рисует кадры редко и
+ * придерживает до кадра движения указателя: последнее движение мыши могло не дойти.
+ * С этими параметрами страница работает как видимая.
  */
-export async function openEditor({ file, data, icons } = {}) {
+const AWAKE = [
+  "--disable-backgrounding-occluded-windows",
+  "--disable-renderer-backgrounding",
+  "--disable-background-timer-throttling",
+];
+
+/**
+ * Открывает редактор. Окно не показывается и не забирает фокус.
+ * @param {{ file?: string, data?: string, icons?: string, themes?: string }} options
+ *   файл проекта, папка данных, которая остаётся после закрытия, адрес каталога
+ *   иконок и папка тем REAPER
+ */
+export async function openEditor({ file, data, icons, themes } = {}) {
   const port = await freePort();
   const browserData = mkdtempSync(join(tmpdir(), "reaforge-e2e-"));
   const own = data ? null : dataFolder();
   const child = spawn(program, file ? [file] : [], {
-    windowsHide: true,
     // Сообщение о сбое программы видно в отчёте теста.
     stdio: ["ignore", "ignore", "inherit"],
     env: {
       ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: [`--remote-debugging-port=${port}`, ...AWAKE].join(" "),
       WEBVIEW2_USER_DATA_FOLDER: browserData,
+      REAFORGE_HIDDEN: "1",
       REAFORGE_DATA: data ?? own.path,
       ...(icons && { REAFORGE_ICONS: icons }),
+      // Без своей папки тесты читали бы темы из настоящего REAPER.
+      REAFORGE_THEMES: themes ?? join(browserData, "нет тем"),
     },
   });
   const exited = new Promise((done) => child.once("exit", done));

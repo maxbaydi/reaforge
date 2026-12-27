@@ -14,6 +14,8 @@ const SHADE: f32 = 0.45;
 const SHADOW_OPACITY: f32 = 0.5;
 /// Сколько пикселей середины жёлоба растягивается.
 const STRETCHED: f32 = 2.0;
+/// Пустой выступ движка со стороны, противоположной заливке.
+const OPPOSITE: f32 = 2.0;
 /// Расстояние от края фейдера до начала жёлоба.
 const GROOVE_INSET: f32 = 2.0;
 
@@ -102,13 +104,22 @@ pub(crate) fn groove(brush: &Brush, axis: Axis) -> Result<Sprite, ArtError> {
             Axis::Horizontal => image.width(),
             Axis::Vertical => image.height(),
         };
-        let end = (length.saturating_sub(1) / 2).max(1);
-        return Ok(Sprite::stretched(format, image, ends(axis, end)));
+        let is_whole = brush.picture.file.as_ref().is_some_and(|file| file.whole);
+        let margins = match is_whole {
+            true => Margins::default(),
+            false => ends(axis, (length.saturating_sub(1) / 2).max(1)),
+        };
+        return Ok(Sprite::stretched(format, image, margins));
     }
     let skin: FaderSkin = brush.skin();
     let thickness = brush.line(skin.groove_width).min(width);
-    let radius = thickness / 2.0;
-    let inset = brush.pixels(GROOVE_INSET);
+    // Тонкий жёлоб скруглён до конца, широкий — поле с углами вида. Под
+    // заливкой он идёт во весь фейдер: заливка начинается у самого его края.
+    let radius = (skin.radius * brush.factor).min(thickness / 2.0);
+    let inset = match skin.filled {
+        true => 0.0,
+        false => brush.pixels(GROOVE_INSET),
+    };
     let end = inset + radius.ceil();
     let length = end * 2.0 + STRETCHED;
     let bar = Bar {
@@ -131,20 +142,106 @@ pub(crate) fn groove(brush: &Brush, axis: Axis) -> Result<Sprite, ArtError> {
     Ok(Sprite::stretched(format, image, ends(axis, end as u32)))
 }
 
-pub(crate) fn thumb(brush: &Brush, axis: Axis) -> Result<Sprite, ArtError> {
+/// Свой рисунок движка с заливкой: `(длина, толщина)` полосы. Полоса лежит под
+/// рисунком и доходит до его середины, поэтому у рисунка со скруглёнными
+/// углами просветов нет.
+fn trailed(
+    brush: &Brush,
+    axis: Axis,
+    skin: &FaderSkin,
+    body: &RgbaImage,
+    (tail, thickness): (f32, f32),
+) -> Sprite {
+    let (along, across) = match axis {
+        Axis::Horizontal => (body.width() as f32, body.height() as f32),
+        Axis::Vertical => (body.height() as f32, body.width() as f32),
+    };
+    let (before, after) = match axis {
+        Axis::Horizontal => (tail, OPPOSITE),
+        Axis::Vertical => (OPPOSITE, tail),
+    };
+    let half = (along / 2.0).floor();
+    let (start, length) = match axis {
+        Axis::Horizontal => (0.0, before + half),
+        Axis::Vertical => (before + half, along - half + after),
+    };
+    let trail = Bar {
+        axis,
+        along: start,
+        across: ((across - thickness) / 2.0).floor(),
+        length,
+        width: thickness,
+    };
+    let content = trail.svg(0.0, &fill(brush.color(skin.fill)));
+    let mut image = image(axis, before + along + after, across, &content);
+    let (x, y) = match axis {
+        Axis::Horizontal => (before as i64, 0),
+        Axis::Vertical => (0, before as i64),
+    };
+    image::imageops::overlay(&mut image, body, x, y);
+    Sprite::stretched(
+        Format::Thumb(axis),
+        image,
+        tail_margins(axis, before, after),
+    )
+}
+
+/// Выступы движка вдоль хода.
+fn tail_margins(axis: Axis, before: f32, after: f32) -> Margins {
+    match axis {
+        Axis::Horizontal => Margins {
+            left: before as u32,
+            right: after as u32,
+            ..Margins::default()
+        },
+        Axis::Vertical => Margins {
+            top: before as u32,
+            bottom: after as u32,
+            ..Margins::default()
+        },
+    }
+}
+
+/// Движок. `reach` — длина заливки, которую вид может протянуть за ним к началу
+/// хода: REAPER рисует выступ движка целиком и нигде его не обрезает.
+pub(crate) fn thumb(brush: &Brush, axis: Axis, reach: u32) -> Result<Sprite, ArtError> {
     let format = Format::Thumb(axis);
     let skin: FaderSkin = brush.skin();
     let across = (width(brush, axis) * skin.thumb_size).round().max(1.0);
+    let tail = if skin.filled { reach as f32 } else { 0.0 };
+    // Толщина заливки: своя или с движок, но не шире его.
+    let thickness = match skin.fill_width > 0.0 {
+        true => (width(brush, axis) * skin.fill_width)
+            .round()
+            .clamp(1.0, across),
+        false => across,
+    };
     if let Some(image) = own(brush, axis, across)? {
-        return Ok(Sprite::plain(format, image));
+        return Ok(match tail > 0.0 {
+            true => trailed(brush, axis, &skin, &image, (tail, thickness)),
+            false => Sprite::plain(format, image),
+        });
     }
     let along = (across * skin.thumb_aspect).round().max(1.0);
     let shadow = skin.shadow * brush.factor;
     // Тень одинаково выступает со всех сторон: движок остаётся посередине.
     let extent = (shadow * 1.5).ceil();
+    // Заливка лежит со стороны начала хода: слева, а у вертикального — снизу.
+    // Выступ с другой стороны не бывает пустым: метку с одной стороны REAPER не
+    // понимает, а одинокую в углу можно принять за боковую линию.
+    let far = extent + tail;
+    let near = if tail > 0.0 {
+        extent.max(OPPOSITE)
+    } else {
+        extent
+    };
+    let (before, after) = match axis {
+        Axis::Horizontal => (far, near),
+        Axis::Vertical => (near, far),
+    };
     let bar = Bar {
         axis,
-        along: extent,
+        along: before,
         across: extent,
         length: along,
         width: across,
@@ -167,6 +264,22 @@ pub(crate) fn thumb(brush: &Brush, axis: Axis) -> Result<Sprite, ArtError> {
              <g filter=\"url(#blur)\" transform=\"translate(0 {drop})\">{shape}</g>"
         ));
     }
+    if tail > 0.0 {
+        // Заливка заходит под движок на его скругление: в углах не остаётся
+        // просветов, а полупрозрачный движок не светлеет над ней целиком.
+        let (start, length) = match axis {
+            Axis::Horizontal => (0.0, before + radius),
+            Axis::Vertical => (before + along - radius, after + radius),
+        };
+        let trail = Bar {
+            axis,
+            along: start,
+            across: extent + ((across - thickness) / 2.0).floor(),
+            length,
+            width: thickness,
+        };
+        content.push_str(&trail.svg(0.0, &fill(brush.color(skin.fill))));
+    }
     // Движок вогнут посередине, как колпачок фейдера.
     let stops = [
         (0.0, lighten(face, shade)),
@@ -185,7 +298,7 @@ pub(crate) fn thumb(brush: &Brush, axis: Axis) -> Result<Sprite, ArtError> {
     let line = brush.line(1.2);
     let mark = Bar {
         axis,
-        along: extent + ((along - line) / 2.0).round(),
+        along: before + ((along - line) / 2.0).round(),
         across: extent + border,
         length: line,
         width: across - border * 2.0,
@@ -193,19 +306,12 @@ pub(crate) fn thumb(brush: &Brush, axis: Axis) -> Result<Sprite, ArtError> {
     let ink = brush.color(brush.picture.ink.unwrap_or(skin.mark));
     content.push_str(&mark.svg(0.0, &fill(ink)));
 
-    let image = image(axis, along + extent * 2.0, across + extent * 2.0, &content);
-    let margins = match axis {
-        _ if extent == 0.0 => Margins::default(),
-        Axis::Horizontal => Margins {
-            left: extent as u32,
-            right: extent as u32,
-            ..Margins::default()
-        },
-        Axis::Vertical => Margins {
-            top: extent as u32,
-            bottom: extent as u32,
-            ..Margins::default()
-        },
-    };
+    let image = image(
+        axis,
+        before + along + after,
+        across + extent * 2.0,
+        &content,
+    );
+    let margins = tail_margins(axis, before, after);
     Ok(Sprite::stretched(format, image, margins))
 }

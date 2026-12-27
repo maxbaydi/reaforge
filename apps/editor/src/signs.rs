@@ -3,6 +3,7 @@
 use catalog::Window;
 use project::{Area, Icon};
 
+use crate::pictures;
 use crate::text::{LANGUAGE, Language, t};
 
 pub fn window(window: Window) -> &'static str {
@@ -16,6 +17,12 @@ pub fn window_in(language: Language, window: Window) -> &'static str {
         Window::Items => t("Кнопки на клипах", "Item buttons"),
         Window::Controls => t("Обозреватель и дорожки", "Explorer and lanes"),
         Window::Tables => t("Менеджер треков", "Track manager"),
+        Window::Routing => t("Окно маршрутов и обозреватель", "Routing and explorer"),
+        Window::Grounds => t("Фоны, вкладки и прокрутка", "Backgrounds, tabs, scrollbars"),
+        Window::Keys => t("Клавиши редактора MIDI", "MIDI editor keys"),
+        Window::Marks => t("Метки на клипах и индикаторах", "Marks on items and meters"),
+        Window::Rare => t("Редкие кнопки", "Rare buttons"),
+        Window::Info => t("Сведения о треке", "Track information"),
     }
 }
 
@@ -43,15 +50,19 @@ pub fn area_in(language: Language, area: Area) -> &'static str {
     }
 }
 
-/// Название кнопки вне панелей: «Сетка, включено».
+/// Название картинки вне панелей: «Сетка, включено».
 pub fn window_image(name: &str) -> String {
     window_image_in(LANGUAGE(), name)
 }
 
 pub fn window_image_in(language: Language, name: &str) -> String {
     let t = |russian, english| language.choose(russian, english);
-    if name == catalog::SCROLLBAR {
-        return t("Полосы прокрутки", "Scrollbars").to_owned();
+    if let Some(title) = pictures::name_in(language, name) {
+        return title.to_owned();
+    }
+    let plain = name.strip_suffix("_sel");
+    if let Some(title) = plain.and_then(|name| pictures::name_in(language, name)) {
+        return format!("{title}, {}", t("выделено", "selected"));
     }
     let title = match art::window_icon(name) {
         Some(sign) => icon_in(language, sign),
@@ -65,6 +76,8 @@ pub fn window_image_in(language: Language, name: &str) -> String {
         Some((_, "on" | "sel")) => Some(t("включено", "on")),
         Some((_, "off")) => Some(t("выключено", "off")),
         Some((_, "partial")) => Some(t("частично", "partly")),
+        Some((_, "norm")) => Some(t("обычная", "normal")),
+        Some((_, "inv")) => Some(t("перевёрнута", "inverted")),
         _ => None,
     };
     let parts = [Some(title), state, tone].into_iter().flatten();

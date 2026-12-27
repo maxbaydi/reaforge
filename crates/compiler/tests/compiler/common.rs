@@ -24,6 +24,7 @@ pub fn track_project(design: Value) -> Project {
 pub struct View {
     output: Output,
     size: (f32, f32),
+    prefix: &'static str,
 }
 
 impl View {
@@ -38,10 +39,21 @@ impl View {
         size: (f32, f32),
         state: &[(&str, f32)],
     ) -> Self {
-        let source =
-            Compiler::new(project)
-                .expect("проект без ошибок")
-                .panel(Panel::Track, layout, scale);
+        Self::on(project, Panel::Track, layout, scale, size, state)
+    }
+
+    /// То же для любой панели проекта.
+    pub fn on(
+        project: &Project,
+        panel: Panel,
+        layout: Option<&str>,
+        scale: Scale,
+        size: (f32, f32),
+        state: &[(&str, f32)],
+    ) -> Self {
+        let source = Compiler::new(project)
+            .expect("проект без ошибок")
+            .panel(panel, layout, scale);
         let program = Program::parse(&source);
         assert_eq!(program.diagnostics(), [], "{source}");
         let mut env = Env::reaper(size.0, size.1);
@@ -51,13 +63,16 @@ impl View {
         Self {
             output: program.evaluate(None, &env),
             size,
+            prefix: panel.prefix(),
         }
     }
 
     /// Место элемента: `[слева, сверху, справа, снизу]`. `None` — скрыт.
     pub fn area(&self, id: &str) -> Option<[f32; 4]> {
-        let [width, height, ..] = self.output.get("tcp.size").expect("размер панели");
-        let coords = self.output.get(&format!("tcp.{id}"))?;
+        let prefix = self.prefix;
+        let size = self.output.get(&format!("{prefix}.size"));
+        let [width, height, ..] = size.expect("размер панели");
+        let coords = self.output.get(&format!("{prefix}.{id}"))?;
         let area = place(&coords, (width, height), self.size);
         let Area {
             left,

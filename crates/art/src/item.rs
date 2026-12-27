@@ -9,7 +9,7 @@ use project::ItemSkin;
 use theme_io::Margins;
 
 use crate::brush::{ArtError, Brush};
-use crate::paint::{BLACK, Rect, WHITE, document, fade, fill, gradient, stroke};
+use crate::paint::{BLACK, Flat, Rect, WHITE, document, fade, fill, gradient, stroke};
 use crate::raster::render;
 use crate::sprite::Sprite;
 
@@ -45,9 +45,14 @@ pub(crate) fn draw(brush: &Brush, state: &str, under: project::Paint) -> Result<
         width: width - gap * 2.0,
         height: height - gap * 2.0,
         radius,
+        flat: Flat::default(),
     };
 
     let mut content = String::new();
+    if state == SELECTED && skin.selected_light > 0.0 {
+        // Волну REAPER рисует поверх: светлеет только сам клип.
+        content.push_str(&rect.draw(0.0, &fill(fade(WHITE, skin.selected_light))));
+    }
     if skin.relief > 0.0 {
         let stops = [
             (0.0, fade(WHITE, skin.relief * LIGHT)),
@@ -91,6 +96,7 @@ fn frame(width: f32, height: f32, rect: &Rect, paint: &str) -> String {
         width: across,
         height: down,
         radius,
+        ..
     } = *rect;
     let (flat, tall) = (across - radius * 2.0, down - radius * 2.0);
     let turn = |x: f32, y: f32| format!("a{radius} {radius} 0 0 1 {x} {y}");

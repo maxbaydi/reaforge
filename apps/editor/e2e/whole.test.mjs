@@ -111,7 +111,7 @@ describe("всё окно", () => {
 
   test("полоса прокрутки открывает свой вид", async () => {
     await stage().locator(".scroll.across").first().click();
-    await subject("Полосы прокрутки");
+    await subject("Прокрутка аранжировки");
   });
 
   test("щелчок по любому элементу открывает его вид", async () => {
@@ -330,7 +330,8 @@ describe("всё окно", () => {
     await button("Очистить поиск").click();
     // Одну панель можно открыть отдельно, крупнее.
     await button("Микшер").first().click();
-    assert.equal(await stage().locator("[data-panel=Track]").count(), 0);
+    const tracks = () => stage().locator("[data-panel=Track]").count();
+    await until(async () => (await tracks()) === 0, "панели треков остались на холсте");
     // Выбор холста запоминается.
     await editor.close();
     data.forgetEdits();

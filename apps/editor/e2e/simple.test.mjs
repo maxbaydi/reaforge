@@ -165,7 +165,7 @@ describe("простой вид", () => {
   });
 
   test("на странице тулбара нет вкладки, которая ей не нужна", async () => {
-    await button("Тулбар и кнопки").click();
+    await button("Кнопки и фоны окон").click();
     await until(async () => (await tabs()).join() === "Вид,Тема,Показ", "вкладки прежние");
     await button("Треки").first().click();
     await until(async () => (await tabs()).join() === "Вид,Свойства,Тема,Показ", "вкладки не вернулись");

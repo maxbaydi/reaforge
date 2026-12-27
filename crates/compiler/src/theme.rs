@@ -4,6 +4,7 @@ use catalog::{Kind, Panel};
 use project::{Design, Project, Scale, Source, color_keys};
 use theme_io::{ColorFile, Font, FontSlot};
 
+use crate::extra;
 use crate::panel;
 use crate::text::quoted;
 
@@ -31,10 +32,12 @@ pub(crate) fn build(project: &Project) -> Theme {
 fn layout(project: &Project) -> String {
     let mut text = header(project);
     for (panel, design) in &project.panels {
+        // Свои элементы и слои считаются вместе с тем, что тема добавляет сама.
+        let extended = extra::extended(project, *panel, design).design;
         text.push_str(&format!("\n; {}\n", panel.prefix()));
-        text.push_str(&customs(*panel, design));
+        text.push_str(&customs(*panel, &extended));
         text.push_str(&panel::source(project, design, *panel, None, Scale::Normal));
-        text.push_str(&layers(*panel, design));
+        text.push_str(&layers(*panel, &extended));
     }
     for (panel, design) in &project.panels {
         text.push_str(&layouts(project, *panel, design));
@@ -82,6 +85,10 @@ fn header(project: &Project) -> String {
     lines.join("\n")
 }
 
+/// Элемент с таким действием REAPER рисует, но нажатий он не получает: мышь
+/// достаётся тому, что под ним.
+const NO_ACTION: &str = "0";
+
 /// Свои элементы надо объявить до того, как им задают свойства.
 fn customs(panel: Panel, design: &Design) -> String {
     let mut text = String::new();
@@ -91,10 +98,13 @@ fn customs(panel: Panel, design: &Design) -> String {
         };
         let name = catalog::name(panel, &element.id, "");
         text.push_str(&format!("custom {name} {}", quoted(&custom.text)));
-        if !custom.action.is_empty() {
+        if element.image_format().is_some() {
             let image = catalog::custom_image(panel, &element.id);
-            let (action, hint) = (quoted(&custom.action), quoted(&custom.hint));
-            text.push_str(&format!(" {action} {hint} {image}"));
+            let action = match element.is_button() {
+                true => quoted(&custom.action),
+                false => NO_ACTION.to_owned(),
+            };
+            text.push_str(&format!(" {action} {} {image}", quoted(&custom.hint)));
         }
         text.push('\n');
     }

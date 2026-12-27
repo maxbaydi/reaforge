@@ -1,7 +1,7 @@
 //! Цвета со снимка: палитра подбирается по картинке чужой программы, а щелчки по
 //! ней уточняют найденное.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use base64::prelude::{BASE64_STANDARD, Engine};
 use dioxus::prelude::*;
@@ -13,6 +13,7 @@ use theme_io::Color;
 use crate::editor::{Editor, Notice, editor};
 use crate::files::{Question, extension, file_name, focus};
 use crate::paint::role;
+use crate::settings;
 use crate::text::t;
 use crate::theme::role_groups;
 
@@ -26,6 +27,40 @@ pub struct Snapshot {
     source: String,
     /// Подобранная палитра. `None` — снимок ещё не разобран.
     palette: Option<Palette>,
+    /// Файл, из которого он взят. У вставленного из буфера файла нет.
+    file: Option<PathBuf>,
+}
+
+impl Snapshot {
+    pub fn new(source: String, file: Option<PathBuf>) -> Self {
+        Self {
+            source,
+            palette: None,
+            file,
+        }
+    }
+
+    /// Снимок из файла. Адрес несёт саму картинку: файл могут убрать.
+    pub fn read(path: &Path) -> std::io::Result<Self> {
+        let data = BASE64_STANDARD.encode(std::fs::read(path)?);
+        let source = format!("data:image/{};base64,{data}", extension(path));
+        Ok(Self::new(source, Some(path.to_owned())))
+    }
+
+    /// Эталон, который стоял над холстом в прошлый раз. Пропавший файл — не
+    /// ошибка: программа открывается без эталона.
+    pub fn remembered() -> Option<Self> {
+        let file = settings::load().reference?;
+        Self::read(&file).ok()
+    }
+
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
+    pub fn file(&self) -> Option<&Path> {
+        self.file.as_deref()
+    }
 }
 
 /// Рисует снимок, присылает его точки, а потом — цвет под каждым щелчком. Лупа
@@ -114,22 +149,26 @@ impl Editor {
         self.question.set(Some(Question::Snapshot));
     }
 
-    /// Открывает окно подбора с новым снимком.
-    pub fn fit_snapshot(mut self, source: String) {
-        self.snapshot.set(Some(Snapshot {
-            source,
-            palette: None,
-        }));
-        self.show_snapshot();
+    /// Новый снимок. Пока над холстом стоит эталон, снимок молча заменяет его;
+    /// иначе открывается подбор цветов.
+    pub fn take_snapshot(mut self, snapshot: Snapshot) {
+        let is_reference = *self.reference.peek();
+        self.snapshot.set(Some(snapshot));
+        match is_reference {
+            true => self.remember_reference(),
+            false => self.show_snapshot(),
+        }
+    }
+
+    /// Снимок из буфера обмена.
+    pub fn fit_snapshot(self, source: String) {
+        self.take_snapshot(Snapshot::new(source, None));
     }
 
     /// Снимок из файла.
     pub fn read_snapshot(mut self, path: &Path) {
-        match std::fs::read(path) {
-            Ok(bytes) => {
-                let data = BASE64_STANDARD.encode(bytes);
-                self.fit_snapshot(format!("data:image/{};base64,{data}", extension(path)));
-            }
+        match Snapshot::read(path) {
+            Ok(snapshot) => self.take_snapshot(snapshot),
             Err(error) => {
                 let message = t("Снимок не читается", "The screenshot cannot be read");
                 let notice = format!("{message} «{}»: {error}", file_name(path));
@@ -149,7 +188,7 @@ impl Editor {
     }
 }
 
-async fn ask_snapshot(editor: Editor) {
+pub async fn ask_snapshot(editor: Editor) {
     let dialog = AsyncFileDialog::new()
         .add_filter("PNG, JPG, WebP, BMP", &FORMATS)
         .set_parent(&*dioxus::desktop::window().window);
@@ -191,6 +230,11 @@ pub fn Fitting() -> Element {
                 },
                 onclick: move |_| ask_snapshot(editor),
                 {t("Выбрать файл…", "Choose a file…")}
+            }
+            if source().is_some() {
+                button { class: "aside", onclick: move |_| editor.keep_reference(),
+                    {t("Оставить эталоном", "Keep as the reference")}
+                }
             }
             button { onclick: move |_| question.set(None), {t("Отмена", "Cancel")} }
             button { class: "primary", disabled: !is_ready, onclick: apply,

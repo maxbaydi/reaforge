@@ -11,6 +11,7 @@ use project::{File, FontFile, LoadError, Project};
 use rfd::AsyncFileDialog;
 
 use crate::document::{Document, EXTENSION, Recovery};
+use crate::donors::Donors;
 use crate::editor::{Editor, Notice, editor};
 use crate::messages;
 use crate::settings;
@@ -35,6 +36,8 @@ pub enum Question {
     Start,
     /// Какие цвета взять со снимка.
     Snapshot,
+    /// Из какой темы REAPER взять рисунки этих картинок.
+    Donor(Vec<String>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -389,6 +392,13 @@ pub fn Questions() -> Element {
                 "Where to start? A ready theme gives the new one its panels, palette and looks.",
             ),
         ),
+        Question::Donor(_) => (
+            t("Взять из темы REAPER", "Take from a REAPER theme"),
+            t(
+                "Так это нарисовано в темах, установленных в REAPER. Щёлкните тему — и рисунок станет вашим.",
+                "This is how it is drawn in the themes installed in REAPER. Click a theme to make the picture yours.",
+            ),
+        ),
         Question::Snapshot => (
             t("Цвета со снимка", "Colors from a screenshot"),
             match editor.snapshot.read().is_some() {
@@ -403,7 +413,11 @@ pub fn Questions() -> Element {
             },
         ),
     };
-    let is_wide = current == Question::Snapshot && editor.snapshot.read().is_some();
+    let is_wide = match current {
+        Question::Snapshot => editor.snapshot.read().is_some(),
+        Question::Donor(_) => true,
+        _ => false,
+    };
     rsx! {
         div { class: "shade",
             div {
@@ -441,6 +455,9 @@ pub fn Questions() -> Element {
                     },
                     Question::Snapshot => rsx! {
                         Fitting {}
+                    },
+                    Question::Donor(images) => rsx! {
+                        Donors { images }
                     },
                     Question::Unsaved(next) => rsx! {
                         div { class: "answers",

@@ -92,6 +92,11 @@ pub enum Property {
     InputText,
     InputBox,
     InputBorder,
+    /// Цифры шкалы рядом с индикатором: −1 — слева, 1 — справа, 0 — нет. Сам
+    /// REAPER пишет их только внутри; рядом их ставит тема своими надписями.
+    Marks,
+    /// Ширина места под эти цифры.
+    MarksWidth,
 }
 
 /// Что означает число или строка в значении свойства.
@@ -122,6 +127,7 @@ impl Property {
             | Self::Align
             | Self::InstanceAlign => Unit::Factor,
             Self::Knob
+            | Self::Marks
             | Self::ShowParameters
             | Self::ShowEffects
             | Self::ShowSends
@@ -170,6 +176,7 @@ impl Property {
             | Self::ScrollButton
             | Self::ColumnGap
             | Self::ChannelGap
+            | Self::MarksWidth
             | Self::ReductionGap
             | Self::ReductionWidth
             | Self::RmsGap

@@ -1,25 +1,35 @@
 //! Какие картинки нужны теме и какого они размера.
 
+mod outside;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 
 use catalog::{
-    FOLDER_INDENT, Format, HIDPI, ITEM_IMAGES, Kind, Panel, Property, SCROLLBAR, Window,
-    window_images,
+    FOLDER_INDENT, Format, HIDPI, Kind, MASTER_OVERLAY, METER_RMS_ROW, Panel, Property, SCROLLBAR,
+    Window, window_image,
 };
 use image::{ImageFormat, RgbaImage};
-use project::{
-    Art, Element, Icon, Paint, Palette, PlateSkin, Project, Role, Scale, Shape, Value, color_key,
-};
+use project::{Art, Element, Icon, Paint, Palette, Project, Role, Scale, Value};
 
+use self::outside::windows;
 use crate::brush::{ArtError, Brush};
-use crate::preset::{Preset, preset, window_preset, window_stem};
+use crate::measure::Measure;
+use crate::preset::{Preset, preset, window_stem};
+use crate::raster::Fonts;
+use crate::ready::{self, takes_ready};
 use crate::{Sprite, button, fader, item, knob, meter, plate, row, scrollbar};
+
+/// Длина заливки за движком при 100 %: её хватает на самую широкую панель и
+/// самую высокую полосу микшера.
+pub const FILL_REACH: u32 = 2000;
 
 /// Высота строки списка, если тема её не задала.
 const ROW_HEIGHT: f32 = 18.0;
 /// Начало имён картинок транспорта.
 const TRANSPORT: &str = "transport_";
+/// Цвет рисунка, который ещё не выбран: иначе новый элемент не найти.
+const BLANK: Role = Role::Accent;
 /// Шрифт надписей, если у темы нет своих.
 const FONT: &str = "Segoe UI";
 
@@ -43,10 +53,17 @@ pub struct Slot {
     base: Option<&'static str>,
     /// Цвет под картинкой, если REAPER сам под ней ничего не рисует.
     pub(crate) under: Option<Paint>,
-    /// Цвет фона, у которого нет ни вида, ни своего цвета.
+    /// Цвет фона, у которого нет ни вида, ни своего цвета, и черта по его нижнему
+    /// краю.
     pub(crate) fill: Option<Paint>,
+    pub(crate) line: Option<Paint>,
+    /// REAPER ставит картинку как есть: в своём размере и вместе со служебными
+    /// линиями, поэтому линий в ней быть не должно.
+    pub(crate) is_fixed: bool,
     /// Вид, если картинка не назвала свой.
     skin: Option<String>,
+    /// Движок, за которым REAPER может нарисовать заливку.
+    tail: bool,
 }
 
 impl Slot {
@@ -71,14 +88,21 @@ impl Slot {
     }
 }
 
-/// Состояния той же кнопки с тем же знаком: новая иконка нужна им всем.
+/// Состояния той же кнопки с тем же знаком: новая иконка нужна им всем. Фоны и метки
+/// окон знаком не связаны, и каждый сам по себе.
 pub fn kin(slots: &[Slot], image: &str) -> Vec<String> {
     let Some(this) = slots.iter().find(|slot| slot.image == image) else {
         return Vec::new();
     };
+    if this.element.is_empty() && this.format == Format::Backdrop {
+        return vec![this.image.clone()];
+    }
+    let is_fader = |slot: &Slot| matches!(slot.format, Format::Groove(_) | Format::Thumb(_));
     let is_kin = |slot: &&Slot| {
-        let mine = (this.format, this.owner(), this.preset.icon);
-        (slot.format, slot.owner(), slot.preset.icon) == mine
+        // Жёлоб и движок фейдера вне панелей — две картинки одного вида.
+        let is_pair = is_fader(this) && is_fader(slot);
+        let is_same = slot.format == this.format || is_pair;
+        is_same && (slot.owner(), slot.preset.icon) == (this.owner(), this.preset.icon)
     };
     let kin = slots.iter().filter(is_kin);
     kin.map(|slot| slot.image.clone()).collect()
@@ -100,6 +124,7 @@ pub struct Plan {
     art: Art,
     palette: Palette,
     font: String,
+    fonts: Fonts,
 }
 
 impl Plan {
@@ -114,6 +139,7 @@ impl Plan {
             .collect();
         // Общую картинку определяет первый элемент, которому она нужна.
         slots.retain(|slot| known.insert(slot.image.clone()));
+        measure_overlays(project, &mut slots);
         Self {
             slots,
             art: project.art.clone(),
@@ -123,6 +149,7 @@ impl Plan {
                 .first()
                 .map_or(FONT, |font| font.face.as_str())
                 .to_owned(),
+            fonts: Fonts::new(&project.font_files),
         }
     }
 
@@ -191,6 +218,7 @@ impl Plan {
             art: &self.art,
             palette: &self.palette,
             font: &self.font,
+            fonts: &self.fonts,
             image: &slot.image,
             picture,
             preset: slot.preset,
@@ -198,11 +226,21 @@ impl Plan {
             height: pixels(slot.height),
             factor,
         };
+        if let Some(drawing) = &brush.picture.file
+            && let Some(ready) = drawing.ready
+            && takes_ready(slot.format)
+        {
+            return ready::draw(&brush, slot.format, drawing, ready);
+        }
         match slot.format {
             Format::Button => button::draw(&brush),
             Format::Row => row::draw(&brush, slot.state),
             Format::Groove(axis) => fader::groove(&brush, axis),
-            Format::Thumb(axis) => fader::thumb(&brush, axis),
+            Format::Thumb(axis) => {
+                let reach = FILL_REACH as f32 * factor;
+                let reach = if slot.tail { reach.round() as u32 } else { 0 };
+                fader::thumb(&brush, axis, reach)
+            }
             Format::Knob => {
                 let from_center = matches!(slot.element.as_str(), "pan" | "width");
                 knob::draw(&brush, from_center)
@@ -215,6 +253,10 @@ impl Plan {
                 item::draw(&brush, slot.state, under)
             }
             Format::Well => meter::well(&brush),
+            Format::Overlay => {
+                let has_rms = slot.image == MASTER_OVERLAY;
+                meter::overlay(&brush, if has_rms { METER_RMS_ROW as u32 } else { 0 })
+            }
             Format::Scrollbar => scrollbar::draw(&brush),
         }
     }
@@ -232,72 +274,31 @@ enum Storage {
 
 impl Storage {
     fn of(image: &str) -> Self {
-        let mut items = window_images().filter(|known| known.window == Window::Items);
-        match image {
-            SCROLLBAR => Self::Single,
-            _ if items.any(|known| known.name == image) => Self::Hidpi,
+        let known = window_image(image);
+        match known.map(|known| (known.window, known.format)) {
+            Some((_, Format::Scrollbar)) => Self::Single,
+            Some((Window::Items, _)) => Self::Hidpi,
+            None if image == SCROLLBAR => Self::Single,
             _ => Self::Folders,
         }
     }
 }
 
-/// Картинки вне панелей: они нужны любой теме.
-fn windows(project: &Project) -> impl Iterator<Item = Slot> {
-    let buttons = window_images().map(|known| Slot {
-        image: known.name.to_owned(),
-        format: Format::Button,
-        element: String::new(),
-        state: "normal",
-        width: known.width,
-        height: known.height,
-        preset: window_preset(known.name),
-        is_spare: false,
-        base: None,
-        under: None,
-        fill: None,
-        skin: project.art.windows.get(&known.window).cloned(),
-    });
-    let scrollbar = Slot {
-        image: SCROLLBAR.to_owned(),
-        format: Format::Scrollbar,
-        element: String::new(),
-        state: "normal",
-        width: 1.0,
-        height: 1.0,
-        preset: window_preset(SCROLLBAR),
-        is_spare: false,
-        base: None,
-        under: None,
-        fill: None,
-        skin: None,
-    };
-    buttons.chain([scrollbar]).chain(items(project))
-}
-
-/// Дорожка, цветом которой закрашены уголки клипа: соседние от неё почти не
-/// отличаются.
-const TRACK_BACKGROUND: &str = "col_tr1_bg";
-
-/// Клипы. Без вида и своего рисунка REAPER обходится без этих картинок.
-fn items(project: &Project) -> impl Iterator<Item = Slot> {
-    let art = &project.art;
-    let is_item = |skin: &project::Skin| matches!(skin.shape, Shape::Item(_));
-    let has_look = art.skins.iter().any(is_item);
-    let under = color_key(TRACK_BACKGROUND).and_then(|key| project.window_color(key));
-    ITEM_IMAGES.into_iter().map(move |(state, image)| Slot {
-        image: image.to_owned(),
-        format: Format::Item,
-        element: String::new(),
-        state,
-        width: 1.0,
-        height: 1.0,
-        preset: preset("", state),
-        is_spare: !has_look && !art.images.contains_key(image),
-        base: None,
-        under: under.map(Paint::solid),
-        fill: None,
-        skin: None,
-    })
+/// Рисунок поверх индикатора рисуется в настоящий размер индикатора.
+fn measure_overlays(project: &Project, slots: &mut [Slot]) {
+    let is_drawn = |slot: &&mut Slot| slot.format == Format::Overlay && !slot.is_spare;
+    for slot in slots.iter_mut().filter(is_drawn) {
+        let owners = Panel::ALL.into_iter().filter(|panel| {
+            let known = catalog::element(*panel, &slot.element);
+            known.is_some_and(|known| known.images.iter().any(|own| own.name == slot.image))
+        });
+        let sizes = owners.filter_map(|panel| Measure::new(project, panel)?.size(&slot.element));
+        // У низкой панели сегменты высокой слиплись бы.
+        let smallest = sizes.min_by(|one, other| one.1.total_cmp(&other.1));
+        if let Some((width, height)) = smallest {
+            (slot.width, slot.height) = (width, height);
+        }
+    }
 }
 
 /// Отступ трека внутри папки.
@@ -314,7 +315,10 @@ fn indents(project: &Project) -> impl Iterator<Item = Slot> {
         base: None,
         under: None,
         fill: Some(project.settings.folder_shade),
+        line: None,
+        is_fixed: false,
         skin: None,
+        tail: false,
     })
 }
 
@@ -345,23 +349,13 @@ fn needed(project: &Project, panel: Panel) -> impl Iterator<Item = Slot> {
             // Под прозрачными углами REAPER оставил бы белый цвет.
             under: (!is_spare).then_some(Paint::role(Role::Ground)),
             fill: None,
+            line: None,
+            is_fixed: false,
             skin: None,
+            tail: false,
         })
     });
     elements.chain(backgrounds)
-}
-
-/// Цвет фона самой панели: у выделенной он свой.
-fn frame_paint(art: &Art, panel: Panel, state: &str) -> Paint {
-    let mut images = catalog::frame(panel).images.iter();
-    let frame = images.find(|image| image.state == state);
-    let picture = frame.and_then(|frame| art.images.get(frame.name));
-    let own = picture.and_then(|picture| picture.face);
-    let usual = || match picture.and_then(|picture| picture.skin.as_deref()) {
-        Some(skin) => art.skin::<PlateSkin>(Some(skin)).face_of(state),
-        None => PlateSkin::default().face_of(state),
-    };
-    own.unwrap_or_else(usual)
 }
 
 fn known_images(
@@ -402,19 +396,33 @@ fn known_images(
             width: side(Property::Width),
             height: side(Property::Height),
             preset: preset(known.id, image.state),
-            is_spare: (is_bare || is_filled) && !art.images.contains_key(image.name),
+            is_spare: match format {
+                Format::Overlay => is_plain_meter(art, image.name),
+                _ => (is_bare || is_filled) && !art.images.contains_key(image.name),
+            },
             base: None,
             under: match (known.kind, props.get(&Property::Background)) {
                 // Прозрачный фон секций микшера REAPER показывает белым.
-                (Kind::Area, _) => Some(frame_paint(art, panel, image.state)),
+                (Kind::Area, _) => Some(art.frame_paint(panel, image.state)),
                 (_, Some(Value::Paint(paint))) if is_bare => Some(*paint),
                 _ => is_bare.then_some(Paint::role(Role::Field)),
             },
             fill: None,
+            line: None,
+            is_fixed: false,
             skin: None,
+            tail: format == Format::Thumb(panel.fill_axis()),
         })
     };
     known.images.iter().filter_map(slot).collect()
+}
+
+/// Нечего рисовать поверх индикатора: ни сегментов, ни делений, ни своего рисунка.
+fn is_plain_meter(art: &Art, image: &str) -> bool {
+    let picture = art.images.get(image);
+    let skin = picture.and_then(|picture| picture.skin.as_deref());
+    let has_file = picture.is_some_and(|picture| picture.file.is_some());
+    !has_file && !meter::has_overlay(&art.skin(skin))
 }
 
 /// Задан ли элементу цвет фона хотя бы одним правилом.
@@ -439,13 +447,14 @@ fn wanted_fader(element: &Element) -> (bool, bool) {
 }
 
 fn custom_image(panel: Panel, element: &Element) -> Option<Slot> {
-    let custom = element.custom.as_ref().filter(|_| element.is_button())?;
+    let custom = element.custom.as_ref()?;
+    let format = element.image_format()?;
     let props = &element.style.props;
     // Надпись пишет REAPER; кнопке без надписи нужен хоть какой-то знак.
     let icon = custom.text.is_empty().then_some(Icon::Star);
     Some(Slot {
         image: catalog::custom_image(panel, &element.id),
-        format: Format::Button,
+        format,
         element: element.id.clone(),
         state: "normal",
         width: number(props, Property::Width).unwrap_or(1.0),
@@ -454,8 +463,11 @@ fn custom_image(panel: Panel, element: &Element) -> Option<Slot> {
         is_spare: false,
         base: None,
         under: None,
-        fill: None,
+        fill: Some(Paint::role(BLANK)),
+        line: None,
+        is_fixed: false,
         skin: None,
+        tail: false,
     })
 }
 

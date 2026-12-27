@@ -157,10 +157,15 @@ fn written_lines_are_read_back() {
 #[test]
 fn thumb_extents_are_read_back() {
     let drawing = canvas(20, 12);
-    let read = Sliced::new(with_side_extent(&drawing, 3));
+    let read = Sliced::new(with_side_extent(&drawing, 3, 3));
     assert_eq!((read.margins.left, read.margins.right), (3, 3));
     assert_eq!(read.image, drawing);
-    let read = Sliced::new(with_end_extent(&drawing, 2));
+    let read = Sliced::new(with_end_extent(&drawing, 2, 2));
     assert_eq!((read.margins.top, read.margins.bottom), (2, 2));
     assert_eq!(read.image, drawing);
+    // Выступы бывают разными: за движком с заливкой тянется полоса.
+    let read = Sliced::new(with_side_extent(&drawing, 9, 2));
+    assert_eq!((read.margins.left, read.margins.right), (9, 2));
+    let read = Sliced::new(with_end_extent(&drawing, 2, 7));
+    assert_eq!((read.margins.top, read.margins.bottom), (2, 7));
 }

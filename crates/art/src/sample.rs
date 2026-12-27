@@ -1,13 +1,15 @@
 //! Образец вида: по нему вид выбирают из списка.
 
 use catalog::{Axis, Format};
-use image::{Rgba as Pixel, RgbaImage, imageops};
+use image::imageops::{self, FilterType};
+use image::{Rgba as Pixel, RgbaImage};
 use project::{Art, Icon, Paint, Palette, Picture, Role, Shape, Skin};
 
 use crate::brush::{ArtError, Brush};
 use crate::preset::Preset;
+use crate::raster::Fonts;
 use crate::sprite::Sprite;
-use crate::{KNOB_FRAMES, button, fader, item, knob, meter, plate, row};
+use crate::{KNOB_FRAMES, button, fader, item, knob, meter, plate, row, scrollbar};
 
 /// Размер образца при 100 %. Рисуется он вдвое крупнее, для чётких экранов.
 pub const SAMPLE_SIZE: (u32, u32) = (64, 28);
@@ -27,7 +29,13 @@ pub fn sample(shape: &Shape, palette: &Palette) -> RgbaImage {
         ..Art::default()
     };
     let mut canvas = RgbaImage::new(SAMPLE_SIZE.0 * FACTOR, SAMPLE_SIZE.1 * FACTOR);
-    let sketch = Sketch { art: &art, palette };
+    // Букв в образце нет: шрифты проекта ему не нужны.
+    let fonts = Fonts::default();
+    let sketch = Sketch {
+        art: &art,
+        palette,
+        fonts: &fonts,
+    };
     sketch
         .draw(shape, &mut canvas)
         .expect("образец не читает рисунков, поэтому и ошибиться не может");
@@ -37,6 +45,7 @@ pub fn sample(shape: &Shape, palette: &Palette) -> RgbaImage {
 struct Sketch<'a> {
     art: &'a Art,
     palette: &'a Palette,
+    fonts: &'a Fonts,
 }
 
 impl Sketch<'_> {
@@ -45,6 +54,7 @@ impl Sketch<'_> {
             art: self.art,
             palette: self.palette,
             font: "",
+            fonts: self.fonts,
             image: "",
             picture: Picture::default(),
             preset: Preset {
@@ -77,8 +87,22 @@ impl Sketch<'_> {
                 let groove = fader::groove(&brush, Axis::Horizontal)?;
                 let groove = groove.frame(0, brush.width, brush.height);
                 center(canvas, &groove, 0.5);
-                let thumb = fader::thumb(&brush, Axis::Horizontal)?;
-                center(canvas, &thumb.cell(0), POSITION);
+                let thumb = fader::thumb(&brush, Axis::Horizontal, brush.width)?;
+                let edge = thumb.margins;
+                let cell = thumb.cell(0);
+                let body = cell.width() - edge.left - edge.right;
+                let x = canvas.width() as f32 * POSITION - (edge.left + body / 2) as f32;
+                // Заливка начинается там же, где жёлоб.
+                let start = (canvas.width() as f32 - brush.width as f32) / 2.0;
+                let hidden = match edge.left > edge.right {
+                    true => (start - x).max(0.0).round() as u32,
+                    false => 0,
+                };
+                let shown =
+                    imageops::crop_imm(&cell, hidden, 0, cell.width() - hidden, cell.height());
+                let y = (canvas.height() as f32 - cell.height() as f32) / 2.0;
+                let at = (x.round() as i64 + i64::from(hidden), y.round() as i64);
+                imageops::overlay(canvas, &shown.to_image(), at.0, at.1);
             }
             Shape::Knob(_) => {
                 let stack = knob::draw(&self.brush(24, 24, None), false)?;
@@ -94,12 +118,14 @@ impl Sketch<'_> {
                 let level = (size.0 as f32 * LEVEL) as u32;
                 let lit = imageops::crop_imm(&lit, 0, 0, level, size.1).to_image();
                 imageops::overlay(&mut whole, &lit, 0, 0);
+                let marks = meter::overlay(&brush, 0)?;
+                imageops::overlay(&mut whole, &marks.cell(0), 0, 0);
                 let start = i64::from((height - size.1) / 2);
                 imageops::overlay(canvas, &whole, i64::from((width - size.0) / 2), start);
             }
             Shape::Plate(_) => {
                 let brush = self.brush(56, 22, None);
-                let (image, margins) = plate::plate(&brush, "normal");
+                let (image, margins) = plate::plate(&brush, "normal", None);
                 let plate = Sprite::stretched(Format::Backdrop, image, margins);
                 center(canvas, &plate.frame(0, brush.width, brush.height), 0.5);
             }
@@ -110,6 +136,12 @@ impl Sketch<'_> {
                 let mut whole = RgbaImage::from_pixel(brush.width, brush.height, color);
                 imageops::overlay(&mut whole, &clip.frame(0, brush.width, brush.height), 0, 0);
                 center(canvas, &whole, 0.5);
+            }
+            Shape::Scroll(_) => {
+                let bar = scrollbar::sample(&self.brush(1, 1, None), 56);
+                let size = (bar.width() * FACTOR, bar.height() * FACTOR);
+                let bar = imageops::resize(&bar, size.0, size.1, FilterType::CatmullRom);
+                center(canvas, &bar, 0.5);
             }
             Shape::Row(_) => {
                 for (line, state) in ["on", "bypass"].into_iter().enumerate() {

@@ -90,6 +90,15 @@ pub(crate) fn gradient(id: &str, along: (f32, f32), stops: &[(f32, Rgba)]) -> St
     )
 }
 
+/// Стороны прямоугольника, у которых углы не скругляются.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Flat {
+    pub left: bool,
+    pub top: bool,
+    pub right: bool,
+    pub bottom: bool,
+}
+
 /// Прямоугольник со скруглением, от краёв которого отступают внутрь.
 pub(crate) struct Rect {
     pub left: f32,
@@ -97,6 +106,7 @@ pub(crate) struct Rect {
     pub width: f32,
     pub height: f32,
     pub radius: f32,
+    pub flat: Flat,
 }
 
 impl Rect {
@@ -106,9 +116,42 @@ impl Rect {
         let (x, y) = (self.left + inward, self.top + inward);
         let (width, height) = (side(self.width), side(self.height));
         let radius = (self.radius - inward).max(0.0);
-        format!(
-            "<rect x=\"{x}\" y=\"{y}\" width=\"{width}\" height=\"{height}\" rx=\"{radius}\" {paint}/>"
-        )
+        if self.flat == Flat::default() {
+            return format!(
+                "<rect x=\"{x}\" y=\"{y}\" width=\"{width}\" height=\"{height}\" rx=\"{radius}\" {paint}/>"
+            );
+        }
+        let radius = radius.min(width.min(height) / 2.0);
+        let Flat {
+            left,
+            top,
+            right,
+            bottom,
+        } = self.flat;
+        // Угол скруглён, пока свободны обе его стороны.
+        let round = |first: bool, second: bool| if first || second { 0.0 } else { radius };
+        let corners = [
+            round(top, right),
+            round(right, bottom),
+            round(bottom, left),
+            round(left, top),
+        ];
+        let (far, low) = (x + width, y + height);
+        // По часовой стрелке от левого верхнего угла: конец стороны и поворот.
+        let turns = [
+            (far - corners[0], y, far, y + corners[0]),
+            (far, low - corners[1], far - corners[1], low),
+            (x + corners[2], low, x, low - corners[2]),
+            (x, y + corners[3], x + corners[3], y),
+        ];
+        let mut path = format!("M{} {y}", x + corners[3]);
+        for (radius, (to_x, to_y, after_x, after_y)) in corners.into_iter().zip(turns) {
+            path.push_str(&format!("L{to_x} {to_y}"));
+            if radius > 0.0 {
+                path.push_str(&format!("A{radius} {radius} 0 0 1 {after_x} {after_y}"));
+            }
+        }
+        format!("<path d=\"{path}Z\" {paint}/>")
     }
 }
 

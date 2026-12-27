@@ -108,6 +108,7 @@ fn press(mut editor: Editor, key: &str) {
     }
     match key {
         "escape" if is_dragging => editor.cancel(),
+        "escape" if editor.crop.peek().is_some() => editor.stop_crop(),
         // Остальное подождёт, пока кнопка мыши не отпущена.
         _ if is_dragging => {}
         "ctrl+f" => {

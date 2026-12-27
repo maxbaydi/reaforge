@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use catalog::{Flag, Kind, Operator, Panel, Property};
-use compiler::Compiler;
+use compiler::{Compiler, Mark};
 use project::{MAX_FONTS, Problem, Project, Scale};
 use theme_io::Color;
 use walter::{Area, Coords, Env, Output, Program, place};
@@ -57,6 +57,8 @@ pub struct Piece {
     /// Основной цвет: текст или указатель. `None` — как решит REAPER.
     pub ink: Option<Rgba>,
     pub fill: Option<Rgba>,
+    /// Цвет, которым REAPER подкрасит рисунок вместе с тем, что под ним.
+    pub dye: Option<Rgba>,
     pub text: TextLook,
     pub is_knob: bool,
     /// Надпись своего элемента.
@@ -69,6 +71,9 @@ pub struct Piece {
     pub scale: Option<[Rgba; 2]>,
     /// Списки, которые REAPER сам размещает внутри этой области.
     pub lists: Vec<Rows>,
+    /// Цифры шкалы, которые тема ставит рядом с индикатором. В проекте таких
+    /// элементов нет: их нельзя выбрать.
+    pub marks: Vec<Piece>,
 }
 
 /// Список внутри области: эффекты или посылы полосы микшера.
@@ -95,8 +100,11 @@ struct Layer {
     id: String,
     kind: Kind,
     caption: Option<String>,
-    /// Картинка своей кнопки.
+    /// Картинка своей кнопки или рисунка.
     image: Option<String>,
+    is_picture: bool,
+    /// Цифры шкалы рядом с индикатором.
+    marks: Vec<Layer>,
 }
 
 /// Собранная панель. Пересобирать нужно только при изменении проекта, макета
@@ -118,9 +126,10 @@ impl Board {
         layout: Option<&str>,
         scale: Scale,
     ) -> Result<Self, Vec<Problem>> {
-        let source = Compiler::new(project)?.panel(panel, layout, scale);
-        let source = with_parameters(project, &source);
-        Ok(Self::build(panel, scale, source, layers(project, panel)))
+        let compiler = Compiler::new(project)?;
+        let source = with_parameters(project, &compiler.panel(panel, layout, scale));
+        let layers = layers(project, panel, &compiler.marks(panel));
+        Ok(Self::build(panel, scale, source, layers))
     }
 
     fn build(panel: Panel, scale: Scale, source: String, layers: Vec<Layer>) -> Self {
@@ -153,14 +162,17 @@ impl Board {
         let output = self.evaluate(state);
         let base = self.base(&output, state);
         let size = self.screen_size(state);
-        self.layers
-            .iter()
-            .filter_map(|layer| {
-                let coords = output.get(&catalog::name(self.panel, &layer.id, ""))?;
-                let area = place(&coords, base, size);
-                (!area.is_empty()).then(|| self.piece(layer, area, &output, state))
-            })
-            .collect()
+        let shown = |layer: &Layer| {
+            let coords = output.get(&catalog::name(self.panel, &layer.id, ""))?;
+            let area = place(&coords, base, size);
+            (!area.is_empty()).then(|| self.piece(layer, area, &output, state))
+        };
+        let with_marks = |layer: &Layer| {
+            let mut piece = shown(layer)?;
+            piece.marks = layer.marks.iter().filter_map(shown).collect();
+            Some(piece)
+        };
+        self.layers.iter().filter_map(with_marks).collect()
     }
 
     fn piece(&self, layer: &Layer, area: Area, output: &Output, state: &State) -> Piece {
@@ -191,12 +203,18 @@ impl Board {
             ]
             .map(|side| number(side).unwrap_or(0.0)),
         };
+        let background = color(Property::Background);
+        let (fill, dye) = match layer.is_picture {
+            true => (None, background.filter(|color| color[3] > 0)),
+            false => (background, None),
+        };
         Piece {
             id: layer.id.clone(),
             kind: layer.kind,
             area,
             ink,
-            fill: color(Property::Background),
+            fill,
+            dye,
             text,
             is_knob: layer.kind == Kind::Fader && is_knob(area, number(Property::Knob)),
             caption: layer.caption.clone(),
@@ -214,6 +232,7 @@ impl Board {
                 area,
                 [Property::ScaleUnlitTop, Property::ScaleUnlitBottom].map(color),
             ),
+            marks: Vec::new(),
         }
     }
 
@@ -278,17 +297,29 @@ fn with_parameters(project: &Project, source: &str) -> String {
     program
 }
 
-fn layers(project: &Project, panel: Panel) -> Vec<Layer> {
+fn layers(project: &Project, panel: Panel, marks: &[Mark]) -> Vec<Layer> {
     let elements = project.panels.get(&panel).map(|design| &design.elements);
     let elements = elements.into_iter().flatten().rev();
     let layers = elements.filter_map(|element| {
         let kind = catalog::kind(panel, &element.id).filter(|kind| kind.is_placed())?;
-        let is_button = element.is_button();
+        let own = marks.iter().filter(|mark| mark.meter == element.id);
+        let mark = |mark: &Mark| Layer {
+            id: mark.id.clone(),
+            kind: Kind::Text,
+            caption: Some(mark.text.clone()),
+            image: None,
+            is_picture: false,
+            marks: Vec::new(),
+        };
         Some(Layer {
             id: element.id.clone(),
             kind,
             caption: element.custom.as_ref().map(|custom| custom.text.clone()),
-            image: is_button.then(|| catalog::custom_image(panel, &element.id)),
+            image: element
+                .image_format()
+                .map(|_| catalog::custom_image(panel, &element.id)),
+            is_picture: element.is_picture(),
+            marks: own.map(mark).collect(),
         })
     });
     layers.collect()
@@ -327,7 +358,7 @@ impl Boards {
         let boards = panels.iter().map(|&panel| {
             let source = compiler.panel(panel, layout(panel), scale);
             let source = with_parameters(project, &source);
-            let layers = layers(project, panel);
+            let layers = layers(project, panel, &compiler.marks(panel));
             let known = self.0.get(&panel).filter(|known| {
                 known.scale == scale && known.source == source && known.layers == layers
             });

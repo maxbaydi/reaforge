@@ -3,6 +3,7 @@
 //! ```sh
 //! cargo run -p oracle                         # сверка
 //! cargo run -p oracle -- тема.reaforge.json   # снимки темы
+//! cargo run -p oracle -- тема.reaforge.json опыт.lua …  # и снимок после каждого сценария
 //! ```
 //!
 //! Тема ставится в отдельный REAPER со своей папкой настроек, окно снимается, и
@@ -20,7 +21,9 @@ mod plates;
 mod report;
 mod series;
 mod show;
+mod view;
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use lab::{Lab, Outcome};
@@ -41,8 +44,10 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Outcome<usize> {
-    if let Some(theme) = std::env::args_os().nth(1) {
-        show::run(theme.as_ref())?;
+    let mut arguments = std::env::args_os().skip(1);
+    if let Some(theme) = arguments.next() {
+        let experiments: Vec<PathBuf> = arguments.map(PathBuf::from).collect();
+        show::run(theme.as_ref(), &experiments)?;
         return Ok(0);
     }
     let lab = Lab::start()?;
@@ -64,5 +69,7 @@ fn run() -> Outcome<usize> {
     failed += report.section("Пластины");
     series::check(&lab, &mut report)?;
     failed += report.section("Вторая тема серии");
+    view::check(&lab, &mut report)?;
+    failed += report.section("Настройки вида REAPER");
     Ok(failed)
 }

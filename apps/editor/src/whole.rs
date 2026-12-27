@@ -1,7 +1,7 @@
 //! Всё окно REAPER на одном холсте: любую его часть можно выбрать и поменять, видя
 //! её рядом с остальными.
 
-use catalog::Panel;
+use catalog::{Panel, View};
 use dioxus::prelude::*;
 use preview::Voice;
 
@@ -9,10 +9,12 @@ use crate::buttons::{ButtonSections, WindowButton};
 use crate::editor::editor;
 use crate::midi::{MIDI_TOOLBAR, MidiEditor, MidiModes};
 use crate::mock::{
-    Cursors, DockTabs, EnvelopeLine, Files, Grid, LaneClip, MenuBar, Recording, Scrollbar, Spot,
+    Cursors, DockTabs, EnvelopeLine, Files, Grid, LaneClip, MenuBar, Recording, Scrollbar,
     Timeline, Wave,
 };
+use crate::reaper;
 use crate::scene::arrange;
+use crate::spot::Spot;
 use crate::stage::TRACKS;
 use crate::stand::Stand;
 use crate::text::t;
@@ -156,6 +158,16 @@ pub fn Whole() -> Element {
         (stage.width(), stage.zoom())
     });
     let (width, zoom) = size();
+    // Место транспорта — настройка самого REAPER.
+    let document = editor.document.read();
+    let project = document.project();
+    // Над линейкой REAPER ставит транспорт так же высоко, как вверху окна.
+    let transport = match project.view(View::TransportPlace).id {
+        reaper::ABOVE_RULER => reaper::TOP,
+        place => place,
+    };
+    let tracks = project.view(View::TracksSide).id;
+    let master = project.view(View::MixerMaster).id;
     rsx! {
         div {
             class: "desk whole",
@@ -171,10 +183,13 @@ pub fn Whole() -> Element {
             }
             div { class: "reaper parts", style: "width:{width}px",
                 MenuBar {}
-                div { class: "middle",
+                if transport == reaper::TOP {
+                    Stand { panel: Panel::Transport }
+                }
+                div { class: "middle", "data-tracks": tracks,
                     Spot { of: "col_tracklistbg", class: "column",
                         // Главный тулбар REAPER держит над треками, в два ряда.
-                        Spot { of: "col_main_bg2", class: "toolbar",
+                        Spot { of: "col_main_bg2", class: "toolbar", picture: "toolbar_bg",
                             for name in TOOLBAR {
                                 WindowButton { key: "{name}", name }
                             }
@@ -196,15 +211,18 @@ pub fn Whole() -> Element {
                                 }
                                 Cursors {}
                             }
-                            Scrollbar { vertical: true }
-                            Scrollbar {}
+                            Scrollbar { image: "scrollbar_2", vertical: true }
+                            Scrollbar { image: "scrollbar_2" }
                         }
                     }
                 }
-                // Транспорт стоит под аранжировкой, над нижней панелью.
-                Stand { panel: Panel::Transport }
+                // Транспорт стоит под аранжировкой, над нижней панелью, пока в REAPER
+                // его не переставили к краю окна.
+                if transport != reaper::TOP && transport != reaper::BOTTOM {
+                    Stand { panel: Panel::Transport }
+                }
                 div { class: "dock",
-                    Spot { of: "col_mixerbg", class: "strips",
+                    Spot { of: "col_mixerbg", class: "strips master-{master}",
                         Stand { panel: Panel::MasterMixer }
                         for example in 0..TRACKS {
                             Stand { key: "{example}", panel: Panel::Mixer, example }
@@ -218,6 +236,9 @@ pub fn Whole() -> Element {
                 // Два других вида редактора MIDI: список событий и ноты.
                 MidiModes {}
                 DockTabs { chosen: "Mixer", other: "MIDI" }
+                if transport == reaper::BOTTOM {
+                    Stand { panel: Panel::Transport }
+                }
             }
             div { class: "windows",
                 ButtonSections { except: &ON_CANVAS }
@@ -259,6 +280,7 @@ fn LaneView(index: usize) -> Element {
                     tint,
                 }
             }
+            Grid { over: true }
             if *panel == Panel::Envelope {
                 // Под огибающей REAPER повторяет бледную волну её трека.
                 for placed in LANES[index - 1].clips {

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use catalog::{Flag, Operator, Panel, Property};
+use catalog::{Flag, Format, Operator, Panel, Property, View};
 use serde::{Deserialize, Serialize};
 use theme_io::Font;
 
@@ -30,6 +30,10 @@ pub struct Project {
     pub art: Art,
     pub settings: Settings,
     pub parameters: Vec<Parameter>,
+    /// Настройка вида самого REAPER → имя её значения. Настройки, которых здесь
+    /// нет, тема не трогает.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub reaper: BTreeMap<View, String>,
     pub panels: BTreeMap<Panel, Design>,
 }
 
@@ -132,12 +136,26 @@ pub struct Element {
 impl Element {
     /// Своя кнопка с действием: у неё есть картинка.
     pub fn is_button(&self) -> bool {
-        let custom = self.custom.as_ref();
-        custom.is_some_and(|custom| !custom.action.is_empty())
+        self.image_format() == Some(Format::Button)
+    }
+
+    /// Рисунок или надпись на рисунке: действия нет, и мышь его не замечает.
+    pub fn is_picture(&self) -> bool {
+        self.image_format() == Some(Format::Backdrop)
+    }
+
+    /// Устройство картинки своего элемента. `None` — у него её нет.
+    pub fn image_format(&self) -> Option<Format> {
+        let custom = self.custom.as_ref()?;
+        match (custom.action.is_empty(), custom.picture) {
+            (false, _) => Some(Format::Button),
+            (true, true) => Some(Format::Backdrop),
+            (true, false) => None,
+        }
     }
 }
 
-/// Элемент, которого нет в REAPER: надпись или кнопка с действием.
+/// Элемент, которого нет в REAPER: надпись, рисунок или кнопка с действием.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Custom {
@@ -146,6 +164,9 @@ pub struct Custom {
     pub action: String,
     /// Подсказка для экранного диктора.
     pub hint: String,
+    /// Под надписью или вместо неё лежит рисунок. У кнопки он есть всегда.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub picture: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

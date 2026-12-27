@@ -26,7 +26,7 @@ fn size(image: &RgbaImage) -> (u32, u32) {
 #[test]
 fn every_window_picture_is_drawn_in_every_scale() {
     let files = files(&Project::starter());
-    for known in window_images() {
+    for known in window_images().filter(|known| !known.is_extra) {
         let frame = |factor: f32| {
             let pixels = |length: f32| (length * factor).round() as u32;
             (pixels(known.width) * 3, pixels(known.height))

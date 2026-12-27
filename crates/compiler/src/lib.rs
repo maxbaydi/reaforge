@@ -4,7 +4,10 @@
 //! цветами и шрифтами. Предпросмотр берёт раскладку отсюда же, поэтому рисует
 //! ровно то, что получит REAPER.
 
+mod cover;
+mod extra;
 mod group;
+mod marks;
 mod panel;
 mod text;
 mod theme;
@@ -12,6 +15,7 @@ mod theme;
 use catalog::Panel;
 use project::{Problem, Project, Scale};
 
+pub use marks::Mark;
 pub use theme::Theme;
 
 /// Сборщик темы. Создаётся только из проекта без ошибок.
@@ -43,5 +47,12 @@ impl<'a> Compiler<'a> {
             Some(design) => panel::source(self.project, design, panel, layout, scale),
             None => String::new(),
         }
+    }
+
+    /// Цифры шкалы, которые тема ставит рядом с индикаторами панели. В
+    /// раскладке [`Self::panel`] у каждой есть своё место.
+    pub fn marks(&self, panel: Panel) -> Vec<Mark> {
+        let design = self.project.panels.get(&panel);
+        design.map_or_else(Vec::new, |design| marks::marks(self.project, panel, design))
     }
 }

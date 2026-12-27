@@ -4,11 +4,11 @@
 //! ползунками отмечают концы, которые не растягиваются.
 
 use catalog::Format;
-use image::{Rgba as Pixel, RgbaImage};
-use project::{Icon, Paint, Role};
+use image::{Rgba as Pixel, RgbaImage, imageops};
+use project::{Icon, ScrollSkin};
 
 use crate::brush::{ArtError, Brush};
-use crate::paint::{Rgba, document, fill, hex, lighten};
+use crate::paint::{Flat, Rect, Rgba, darken, document, fill, gradient, hex, lighten, stroke};
 use crate::raster::render;
 use crate::{Sprite, icons};
 
@@ -17,9 +17,14 @@ const SIZE: (u32, u32) = (204, 238);
 const SIDE: f32 = 17.0;
 const PINK: Pixel<u8> = Pixel([255, 0, 255, 255]);
 
-/// Отступ ползунка от краёв полосы и длина его закруглённых концов.
-const INSET: f32 = 4.0;
+/// Длина закруглённых концов ползунка.
 const END: u32 = 12;
+/// Просвет между ползунком и концом полосы.
+const MARGIN: f32 = 1.0;
+/// Тоньше ползунок не бывает: за него не ухватиться.
+const THINNEST: f32 = 2.0;
+/// Насколько заметен переход цвета при полном объёме.
+const SHADE: f32 = 0.35;
 /// Насколько ползунок светлее под указателем и нажатый.
 const STATES: [f32; 3] = [0.0, 0.18, 0.32];
 
@@ -60,15 +65,25 @@ pub(crate) fn draw(brush: &Brush) -> Result<Sprite, ArtError> {
     Ok(Sprite::plain(Format::Scrollbar, image))
 }
 
+/// Концы ползунка рядом: так он виден целиком и в маленьком образце.
+pub(crate) fn sample(brush: &Brush, width: u32) -> RgbaImage {
+    let map = render(&map(brush));
+    let (top, side, length) = (37, SIDE as u32, 167);
+    let half = width / 2;
+    let mut bar = RgbaImage::new(width, side);
+    for (from, to) in [(0, 0), (length - half, half)] {
+        let end = imageops::crop_imm(&map, from, top, half, side).to_image();
+        imageops::replace(&mut bar, &end, i64::from(to), 0);
+    }
+    bar
+}
+
 fn map(brush: &Brush) -> String {
-    let palette = |role| brush.color(Paint::role(role));
-    let ground = palette(Role::Ground);
-    let (thumb, ink) = (palette(Role::Control), palette(Role::TextQuiet));
-    let rect = |(x, y): (f32, f32), (width, height): (f32, f32), radius: f32, color: Rgba| {
-        let paint = fill(color);
-        format!(
-            "<rect x=\"{x}\" y=\"{y}\" width=\"{width}\" height=\"{height}\" rx=\"{radius}\" {paint}/>"
-        )
+    let skin: ScrollSkin = brush.skin();
+    let ground = brush.color(skin.track);
+    let rect = |(x, y): (f32, f32), (width, height): (f32, f32)| {
+        let paint = fill(ground);
+        format!("<rect x=\"{x}\" y=\"{y}\" width=\"{width}\" height=\"{height}\" {paint}/>")
     };
     let mut content = String::new();
     // Полосы: обычная и под указателем. Правая закрывает и угол под собой.
@@ -80,26 +95,40 @@ fn map(brush: &Brush) -> String {
         ((143.0, 114.0), (24.0, 4.0)),
         ((163.0, 101.0), (4.0, SIDE)),
     ] {
-        content.push_str(&rect(at, size, 0.0, ground));
+        content.push_str(&rect(at, size));
     }
-    let radius = (SIDE - INSET * 2.0) / 2.0;
+    let inset = skin.inset.clamp(0.0, (SIDE - THINNEST) / 2.0);
+    let inside = SIDE - inset * 2.0;
     for (state, share) in (0u8..).zip(STATES) {
         let shift = f32::from(state) * SIDE;
-        let color = lighten(thumb, share);
+        let color = lighten(brush.color(skin.thumb), share);
         // Под ползунком та же полоса: прозрачных точек у него быть не должно.
         let (row, column) = ((0.0, 37.0 + shift), (shift, 91.0));
-        content.push_str(&rect(row, (167.0, SIDE), 0.0, ground));
-        content.push_str(&rect(column, (SIDE, 147.0), 0.0, ground));
-        let inside = SIDE - INSET * 2.0;
-        content.push_str(&rect((1.0, row.1 + INSET), (165.0, inside), radius, color));
-        content.push_str(&rect(
-            (column.0 + INSET, 92.0),
-            (inside, 145.0),
-            radius,
-            color,
-        ));
+        content.push_str(&rect(row, (167.0, SIDE)));
+        content.push_str(&rect(column, (SIDE, 147.0)));
+        let across = Rect {
+            left: MARGIN,
+            top: row.1 + inset,
+            width: 167.0 - MARGIN * 2.0,
+            height: inside,
+            radius: skin.radius.min(inside / 2.0),
+            flat: Flat::default(),
+        };
+        let along = Rect {
+            left: column.0 + inset,
+            top: column.1 + MARGIN,
+            width: inside,
+            height: 147.0 - MARGIN * 2.0,
+            ..across
+        };
+        for (axis, bar) in [("across", across), ("along", along)] {
+            content.push_str(&thumb(brush, &skin, &format!("{axis}{state}"), &bar, color));
+        }
+        if !skin.arrows {
+            continue;
+        }
 
-        let ink = hex(lighten(ink, share));
+        let ink = hex(lighten(brush.color(skin.ink), share));
         for (index, sign) in (0u8..).zip(&SIGNS) {
             let (x, y) = (
                 BUTTONS.0 + shift,
@@ -118,6 +147,23 @@ fn map(brush: &Brush) -> String {
         }
     }
     document(SIZE.0 as f32, SIZE.1 as f32, &content)
+}
+
+/// Ползунок: объём ложится поперёк него.
+fn thumb(brush: &Brush, skin: &ScrollSkin, id: &str, bar: &Rect, color: Rgba) -> String {
+    let shade = skin.relief * SHADE;
+    let direction = match bar.width > bar.height {
+        true => (0.0, 1.0),
+        false => (1.0, 0.0),
+    };
+    let ends = [(0.0, lighten(color, shade)), (1.0, darken(color, shade))];
+    let mut content = gradient(id, direction, &ends);
+    content.push_str(&bar.draw(0.0, &format!("fill=\"url(#{id})\"")));
+    if skin.border_width > 0.0 {
+        let paint = stroke(brush.color(skin.border), skin.border_width);
+        content.push_str(&bar.draw(skin.border_width / 2.0, &paint));
+    }
+    content
 }
 
 /// Добавляет розовые линии: какие части полос и ползунков не растягиваются.

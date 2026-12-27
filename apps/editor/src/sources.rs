@@ -21,6 +21,7 @@ pub fn Sources() -> Element {
     };
     let (template, showcase, studio) =
         use_hook(|| (starter::starter(), starter::showcase(), starter::studio()));
+    let cube = use_hook(starter::cube);
     rsx! {
         div { class: "sources",
             Source {
@@ -51,6 +52,15 @@ pub fn Sources() -> Element {
                 ),
                 palette: studio.palette.clone(),
                 onclick: move |()| start(Document::based_on(studio.clone())),
+            }
+            Source {
+                name: t("Куб", "Cube"),
+                about: t(
+                    "Плоская серая тема: буквы на кнопках, номер трека на его цвете",
+                    "A flat grey theme: letters on buttons, the track number on its colour",
+                ),
+                palette: cube.palette.clone(),
+                onclick: move |()| start(Document::based_on(cube.clone())),
             }
             Source {
                 name: t("Из открытой темы", "From the open theme"),
